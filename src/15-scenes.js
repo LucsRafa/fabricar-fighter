@@ -1071,15 +1071,25 @@ FF.Scenes = (function () {
       T(ctx, c[0], rx, 210 + i * 46, { size: 22, font: FF.FONT_UI, weight: '700', align: 'left', color: '#F3F6FF', lw: 4 });
       T(ctx, c[1], rx + 330, 210 + i * 46, { size: 20, font: FF.FONT_UI, weight: '600', align: 'left', color: '#C9CEF5', lw: 4 });
     });
-    T(ctx, 'Controle (Gamepad API)', rx, 720, { size: 26, align: 'left', color: '#FFC531' });
-    const pads = [
-      'X / Y / RB = socos leve, médio, forte',
-      'A / B / RT = chutes leve, médio, forte',
-      'LB = agarrão · LT = especial definitivo',
-      'L3 = especial secundário · R3 = especial 1',
-      'Direcional ou analógico move · Start pausa',
-      `Controles conectados: ${FF.Input.padCount()}`,
-    ];
+    const ps = FF.Input.padKind() !== 'xbox';
+    T(ctx, ps ? 'Controle de PS4 / PS5' : 'Controle (Xbox e similares)', rx, 720, { size: 26, align: 'left', color: '#FFC531' });
+    const pads = ps
+      ? [
+          '□ / △ / R1 = socos leve, médio, forte',
+          '✕ / ○ / R2 = chutes leve, médio, forte',
+          'L1 = agarrão · L2 = especial definitivo',
+          'L3 = secundário · R3 = especial 1 · touchpad = especial 2',
+          'Direcional ou analógico move · Options pausa',
+          FF.Input.padCount() ? `Controles conectados: ${FF.Input.padCount()}` : 'Conecte por USB ou Bluetooth e aperte qualquer botão',
+        ]
+      : [
+          'X / Y / RB = socos leve, médio, forte',
+          'A / B / RT = chutes leve, médio, forte',
+          'LB = agarrão · LT = especial definitivo',
+          'L3 = especial secundário · R3 = especial 1',
+          'Direcional ou analógico move · Start pausa',
+          `Controles conectados: ${FF.Input.padCount()}`,
+        ];
     pads.forEach((p, i) => T(ctx, p, rx, 770 + i * 32, { size: 20, font: FF.FONT_UI, weight: '600', align: 'left', color: '#C9CEF5', lw: 4 }));
     T(ctx, 'Enter para trocar a tecla · ←/→ muda de jogador · Esc volta', W / 2, H - 30, { size: 20, font: FF.FONT_UI, weight: '700', color: '#8C93C9', lw: 4 });
   };

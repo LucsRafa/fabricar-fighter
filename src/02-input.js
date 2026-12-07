@@ -77,7 +77,15 @@ FF.Input = (function () {
       I.mouse.click = true;
       FF.Audio.init();
     });
-    window.addEventListener('gamepadconnected', () => FF.Audio.init());
+    window.addEventListener('gamepadconnected', (e) => {
+      FF.Audio.init();
+      const ps = isPS(e.gamepad);
+      const n = (navigator.getGamepads ? Array.from(navigator.getGamepads()) : []).filter((p) => p && p.connected).length;
+      if (FF.notify) FF.notify(`${ps ? 'Controle de PlayStation' : 'Controle'} conectado: Jogador ${Math.min(n, 2)}`, 3500);
+    });
+    window.addEventListener('gamepaddisconnected', () => {
+      if (FF.notify) FF.notify('Controle desconectado', 3000);
+    });
   };
 
   I.waitRebind = function (cb) {
@@ -99,6 +107,11 @@ FF.Input = (function () {
     pads = list.filter((p) => p && p.connected);
   };
   I.padCount = () => pads.length;
+  // DualShock 4 / DualSense: fabricante Sony (054c) ou nome do controle
+  function isPS(gp) {
+    return !!gp && /054c|dualshock|dualsense|wireless controller|playstation|ps4|ps5/i.test(gp.id || '');
+  }
+  I.padKind = () => (pads.some(isPS) ? 'ps' : pads.length ? 'xbox' : 'none');
 
   function padRaw(gp) {
     const b = (i) => !!(gp.buttons[i] && (gp.buttons[i].pressed || gp.buttons[i].value > 0.5));
@@ -116,6 +129,7 @@ FF.Input = (function () {
     r.sup = b(6);  // LT = especial definitivo
     r.sec = b(10); // L3 = especial secundário
     r.sp1 = b(11); // R3 = especial 1
+    if (isPS(gp) && gp.buttons.length > 17) r.sp2 = b(17); // touchpad do PS4/PS5 = especial 2
     return r;
   }
   I.padState = function (index) {
