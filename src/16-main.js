@@ -30,6 +30,8 @@
   fit();
 
   FF.Settings.load();
+  FF.Save.load();
+  if (FF.Skins) FF.Skins.preload(); // skins 3D carregam em segundo plano
   FF.Input.attach(canvas);
 
   let last = performance.now();
@@ -123,7 +125,7 @@
         slow = verySlow = good = 0;
       } else {
         // máquina sem fôlego nenhum para o 3D: volta sozinho para o 2D (só nesta sessão)
-        if (!FF.force2D && !FF.slowGuardOff && FF.GL.ok && FF.GL.res <= 0.75 && fps < 30 && work > 22) {
+        if (!FF.force2D && !FF.slowGuardOff && FF.GL.ok && FF.GL.res <= 0.75 && fps < 30 && work > 22 && FF.Scenes.current() instanceof FF.Scenes.Fight) {
           if (++verySlow >= 4) {
             FF.force2D = true;
             verySlow = 0;
@@ -177,6 +179,7 @@
     Promise.all([
       document.fonts ? document.fonts.load(`40px "Bungee"`) : Promise.resolve(),
       document.fonts ? document.fonts.load(`700 20px "Chakra Petch"`) : Promise.resolve(),
+      document.fonts ? document.fonts.load(`900 40px "Cinzel"`) : Promise.resolve(),
     ]).catch(() => {}),
     new Promise((r) => setTimeout(r, 2500)),
   ]);

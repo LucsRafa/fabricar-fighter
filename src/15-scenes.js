@@ -32,133 +32,115 @@ FF.Scenes = (function () {
   function mock(id, state, facing, alt) {
     return { id, state: state || 'idle', stateFrame: 0, frameCount: 0, facing: facing || 1, pump: 0, altColor: !!alt, face: 'normal', prop: null, airborne: false, blocking: false, walkPhase: 0, vy: 0, jumpDir: 0, superFrame: 0, superStow: 0, def: FF.Chars[id] };
   }
+  // vários bonecos num só envio à placa de vídeo (uma cópia por quadro em vez de uma por boneco)
+  // hold (opcional): guarda o resultado numa imagem e só redesenha a cada `every` quadros
+  function mockBatch(ctx, fn, hold, every) {
+    const gl = FF.GL && FF.GL.ok && !FF.force2D;
+    if (!hold || !gl || typeof document === 'undefined' || !ctx.getTransform) {
+      if (gl) FF.GL.begin();
+      try {
+        fn(ctx);
+      } finally {
+        if (gl) FF.GL.flush(ctx);
+      }
+      return;
+    }
+    const cw = ctx.canvas.width, ch = ctx.canvas.height;
+    if (!hold.cv) hold.cv = document.createElement('canvas');
+    const cv = hold.cv;
+    const fresh = cv.width !== cw || cv.height !== ch;
+    if (fresh) {
+      cv.width = cw;
+      cv.height = ch;
+    }
+    hold.n = (hold.n || 0) + 1;
+    if (fresh || hold.n % (every || 2) === 1) {
+      const c2 = cv.getContext('2d');
+      c2.setTransform(1, 0, 0, 1, 0, 0);
+      c2.clearRect(0, 0, cw, ch);
+      c2.setTransform(ctx.getTransform());
+      FF.GL.begin();
+      try {
+        fn(c2);
+      } finally {
+        FF.GL.flush(c2);
+      }
+    }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(cv, 0, 0);
+    ctx.restore();
+  }
   function drawMock(ctx, m, x, y, scale, alpha) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale * m.facing, scale);
-    if (alpha != null) ctx.globalAlpha = alpha;
+    if (alpha != null) ctx.globalAlpha *= alpha; // multiplica: preserva a pulsação de quem chamou
     FF.Anim.drawBody(ctx, m, FF.Anim.pose(m), null);
     ctx.restore();
   }
 
   function backdrop(ctx, t, dim) {
-    FF.Stage.drawBack(ctx, FF.STAGE_W / 2 + Math.sin(t * 0.004) * 300, { hype: 0.3 }, t);
-    FF.Stage.drawFront(ctx, FF.STAGE_W / 2 + Math.sin(t * 0.004) * 300, null, t);
-    ctx.fillStyle = `rgba(12,10,40,${dim == null ? 0.62 : dim})`;
-    ctx.fillRect(0, 0, W, H);
+    FF.Theme.backdrop(ctx, t, dim == null ? 0.55 : Math.min(0.8, dim));
   }
 
-  // ---------- logotipo ----------
+  // ---------- logotipo (tema Forja: medalhão de engrenagem + letreiro de metal) ----------
   function logo(ctx, cx, cy, t, scale) {
-    ctx.save();
-    ctx.translate(cx, cy);
-    ctx.scale(scale, scale);
-    // FABRICAR: letreiro em neon
-    const on = t > 20 && (t > 60 || Math.floor(t / 4) % 3 !== 0);
-    ctx.font = `120px ${FF.FONT_D}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.lineJoin = 'round';
-    if (on) {
-      ctx.save();
-      ctx.shadowColor = '#FF4FA3';
-      ctx.shadowBlur = 36;
-      ctx.strokeStyle = '#FF4FA3';
-      ctx.lineWidth = 9;
-      ctx.strokeText('FABRICAR', 0, -70);
-      ctx.restore();
-      ctx.strokeStyle = '#FFE1F0';
-      ctx.lineWidth = 3;
-      ctx.strokeText('FABRICAR', 0, -70);
-    } else {
-      ctx.strokeStyle = 'rgba(255,79,163,0.25)';
-      ctx.lineWidth = 6;
-      ctx.strokeText('FABRICAR', 0, -70);
-    }
-    // FIGHTER: bloco inclinado com extrusão
-    const k = U.clamp((t - 30) / 14, 0, 1);
-    const s = k < 1 ? 2.2 - U.easeOut(k) * 1.2 : 1;
-    if (t > 30) {
-      ctx.save();
-      ctx.translate(0, 80);
-      ctx.scale(s, s);
-      ctx.transform(1, 0, -0.18, 1, 0, 0);
-      ctx.font = `176px ${FF.FONT_D}`;
-      for (let i = 12; i > 0; i--) {
-        ctx.fillStyle = i > 6 ? '#5A0E1A' : '#B81D2B';
-        ctx.fillText('FIGHTER', i * 1.6, i * 1.6);
-      }
-      ctx.strokeStyle = '#1A1033';
-      ctx.lineWidth = 14;
-      ctx.strokeText('FIGHTER', 0, 0);
-      const g = ctx.createLinearGradient(0, -80, 0, 80);
-      g.addColorStop(0, '#FFF3C4');
-      g.addColorStop(0.45, '#FFC531');
-      g.addColorStop(1, '#FF8A1F');
-      ctx.fillStyle = g;
-      ctx.fillText('FIGHTER', 0, 0);
-      ctx.restore();
-    }
-    ctx.restore();
+    FF.Theme.logo(ctx, cx, cy, t, scale);
   }
 
-  // ---------- lista de botões verticais ----------
+  // ---------- lista de botões verticais ----------  // ---------- lista de botões verticais ----------
   // lista de botões: o realce desliza até o item focado (~200 ms, ease-out)
   // e os itens entram escalonados só na primeira vez que a lista aparece
   function menuList(ctx, items, sel, x, y, w, h, gap, rects) {
     rects.length = 0;
     rects._t = (rects._t || 0) + 1;
-    const ty = y + sel * (h + gap);
-    rects._hy = FF.reduced ? ty : FF.approach(rects._hy, ty, 0.3);
-    if (rects._n !== items.length) {
+    const key = items.map((it) => it.label).join('|');
+    if (rects._n !== items.length || (rects._key !== key && rects._key && rects._key.split('|')[0] !== key.split('|')[0])) {
       rects._n = items.length;
-      rects._hy = ty;
+      rects._key = key;
+      rects._f = items.map((_, i) => (i === sel ? 1 : 0));
+      rects._t = 1;
     }
-    const enter = (i) => (FF.reduced ? 1 : U.easeOut(U.clamp((rects._t - i * 4) / 14, 0, 1)));
+    const enter = (i) => (FF.reduced ? 1 : U.easeOut(U.clamp((rects._t - i * 3) / 16, 0, 1)));
     items.forEach((it, i) => {
       const yy = y + i * (h + gap);
       const k = enter(i);
+      // acendimento: sobe rápido e apaga devagar (como brasa)
+      const want = i === sel ? 1 : 0;
+      rects._f[i] = FF.reduced ? want : FF.approach(rects._f[i] || 0, want, want ? 0.35 : 0.15);
       ctx.save();
       ctx.globalAlpha *= k;
-      ctx.translate((1 - k) * -40, 0);
-      FF.UI.button(ctx, it.label, x, yy, w, h, false, { size: it.size || 34 });
+      ctx.translate(0, (1 - k) * 24);
+      const push = rects._f[i] * 10;
+      FF.Theme.plate(ctx, x - push, yy, w + push * 2, h, { focus: rects._f[i], t: rects._t, label: it.label, size: it.size ? Math.round(it.size * 0.95) : Math.round(h * 0.4), color: it.color });
       ctx.restore();
       rects.push({ x, y: yy, w, h, i });
     });
-    // realce
-    const col = (items[sel] && items[sel].color) || '#FFC531';
-    const hy = rects._hy;
-    const slab = () => {
+    // marcadores laterais da placa escolhida
+    const sy = y + sel * (h + gap) + h / 2;
+    ctx.save();
+    ctx.globalAlpha *= enter(sel);
+    const bob = FF.reduced ? 0 : Math.sin(rects._t * 0.12) * 4;
+    for (const side of [-1, 1]) {
+      const ax = side < 0 ? x - 30 - bob : x + w + 30 + bob;
       ctx.beginPath();
-      ctx.moveTo(x + 18, hy);
-      ctx.lineTo(x + w, hy);
-      ctx.lineTo(x + w - 18, hy + h);
-      ctx.lineTo(x, hy + h);
+      ctx.moveTo(ax, sy);
+      ctx.lineTo(ax - side * 20, sy - 13);
+      ctx.lineTo(ax - side * 20, sy + 13);
       ctx.closePath();
-    };
-    ctx.save();
-    ctx.globalAlpha *= enter(sel);
-    slab();
-    ctx.fillStyle = col;
-    ctx.fill();
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = '#1A1033';
-    ctx.stroke();
-    // rótulos dentro do realce ficam escuros (recorte)
-    slab();
-    ctx.clip();
-    items.forEach((it, i) => T(ctx, it.label, x + w / 2, y + i * (h + gap) + h / 2 + 2, { size: it.size || 34, color: '#1A1033', lw: 0 }));
-    ctx.restore();
-    ctx.save();
-    ctx.globalAlpha *= enter(sel);
-    ctx.fillStyle = col;
-    ctx.beginPath();
-    ctx.moveTo(x - 34, hy + h / 2 - 14);
-    ctx.lineTo(x - 12, hy + h / 2);
-    ctx.lineTo(x - 34, hy + h / 2 + 14);
-    ctx.fill();
+      const g = ctx.createLinearGradient(ax - 20, 0, ax + 20, 0);
+      g.addColorStop(0, FF.Theme.C.flame);
+      g.addColorStop(1, FF.Theme.C.ember);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = '#0A0708';
+      ctx.stroke();
+    }
     ctx.restore();
   }
+
   function mouseSel(rects) {
     const m = FF.Input.mouse;
     if (!m.moved && !m.click) return -1;
@@ -186,16 +168,26 @@ FF.Scenes = (function () {
   S.Title.prototype.items = function () {
     if (this.sub === 'play')
       return [
-        { label: 'Contra a CPU', act: 'cpu' },
+        { label: 'Torre', act: 'tower' },
+        { label: 'História', act: 'story' },
+        { label: 'Luta rápida (CPU)', act: 'cpu' },
         { label: 'Dois jogadores', act: 'vs' },
+        { label: 'Treinamento', act: 'training' },
+        { label: 'Voltar', act: 'back' },
+      ];
+    if (this.sub === 'extras')
+      return [
+        { label: 'Cofre', act: 'vault' },
+        { label: 'Visual', act: 'wardrobe' },
+        { label: 'Controles', act: 'controls' },
         { label: 'Voltar', act: 'back' },
       ];
     const d = FF.Settings.data.difficulty;
     return [
       { label: 'Jogar', act: 'play' },
-      { label: 'Treinamento', act: 'training' },
-      { label: 'Controles', act: 'controls' },
+      { label: 'Cofre e extras', act: 'extras' },
       { label: 'Configurações', act: 'settings' },
+      { label: `${FF.Save.data.coins} Commits`, act: 'vault', size: 26, color: '#FFC531' },
       { label: `◀  ${{ easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }[d]}  ▶`, act: 'diff', size: 28, color: '#4DF3E8' },
     ];
   };
@@ -239,6 +231,11 @@ FF.Scenes = (function () {
     FF.Audio.sfx(act === 'back' ? 'back' : 'ok');
     switch (act) {
       case 'play': this.sub = 'play'; this.sel = 0; break;
+      case 'extras': this.sub = 'extras'; this.sel = 0; break;
+      case 'tower': S.go(new S.Select('tower')); break;
+      case 'story': S.go(new S.Story()); break;
+      case 'vault': S.go(new S.Vault()); break;
+      case 'wardrobe': S.go(new S.Wardrobe()); break;
       case 'back': this.sub = null; this.sel = 0; break;
       case 'diff': this.cycleDiff(1); break;
       case 'cpu': S.go(new S.Select('cpu')); break;
@@ -257,31 +254,46 @@ FF.Scenes = (function () {
   };
   S.Title.prototype.render = function (ctx) {
     const t = this.t;
-    backdrop(ctx, t, 0.55);
-    // lutadores de vitrine
-    const sway = Math.sin(t * 0.03) * 6;
-    drawMock(ctx, this.mJ, 150, 1010, 1.5, 0.75);
-    drawMock(ctx, this.mT, 1770, 1010, 1.45, 0.75);
-    drawMock(ctx, this.mA, 380, 1010 + sway * 0.3, 1.55, 0.95);
-    drawMock(ctx, this.mM, 1540, 1010, 1.5, 0.95);
-    // faixa diagonal
-    ctx.save();
-    ctx.globalAlpha = 0.85;
-    ctx.fillStyle = '#12163A';
-    ctx.beginPath();
-    ctx.moveTo(620, 0); ctx.lineTo(1300, 0); ctx.lineTo(1300, H); ctx.lineTo(620, H);
-    ctx.fill();
-    ctx.restore();
-    logo(ctx, W / 2, 250, t, 1);
+    const Th = FF.Theme;
+    Th.backdrop(ctx, t, this.started ? 0.5 : 0.4, { arena: 'fabrica', angle: 2.2 });
     if (!this.started) {
-      if (Math.floor(t / 30) % 2 === 0) T(ctx, 'Pressione qualquer tecla', W / 2, 700, { size: 40, color: '#F3F6FF' });
-      T(ctx, 'teclado ou controle', W / 2, 760, { size: 22, font: FF.FONT_UI, weight: '700', color: '#8C93C9', lw: 4 });
+      // tela de abertura: emblema grande e convite pulsando
+      Th.logo(ctx, W / 2, 380, t, 1.25);
+      if (t > 60) {
+        const a = FF.reduced ? 1 : 0.55 + 0.45 * Math.sin(t * 0.07);
+        ctx.save();
+        ctx.globalAlpha = a;
+        Th.metalText(ctx, 'PRESSIONE QUALQUER TECLA', W / 2, 820, 40, { metal: 'fire', spacing: 6 });
+        ctx.restore();
+        T(ctx, 'teclado ou controle', W / 2, 875, { size: 22, font: FF.FONT_T, weight: '700', color: Th.C.ash, lw: 4 });
+      }
     } else {
+      // lutadores na penumbra, recortados pela luz do fogo
+      const sway = Math.sin(t * 0.03) * 6;
+      // os 4 bonecos parados do menu: 30 quadros por segundo bastam
+      mockBatch(ctx, (c) => {
+        drawMock(c, this.mA, 400, 1040 + sway * 0.3, 1.65, 1);
+        drawMock(c, this.mJ, 170, 1030, 1.5, 1);
+        drawMock(c, this.mT, 1750, 1030, 1.45, 1);
+        drawMock(c, this.mM, 1520, 1040, 1.6, 1);
+      }, (this._mh = this._mh || {}), 2);
+      // fumaça escura subindo pelos lados para fundir os bonecos ao cenário
+      const sg = ctx.createLinearGradient(0, H * 0.55, 0, H);
+      sg.addColorStop(0, 'rgba(8,5,6,0)');
+      sg.addColorStop(1, 'rgba(8,5,6,0.85)');
+      ctx.fillStyle = sg;
+      ctx.fillRect(0, 0, W, H);
+      Th.logo(ctx, W / 2, 175, Math.max(t, 70), 0.62);
       const items = this.items();
-      menuList(ctx, items, this.sel, W / 2 - 230, 480, 460, 72, 18, this.rects);
-      if (!this.sub) T(ctx, 'Dificuldade da CPU', W / 2, 480 + 4 * 90 + 100, { size: 18, font: FF.FONT_UI, weight: '700', color: '#8C93C9', lw: 4 });
+      const n = items.length;
+      const ih = n > 5 ? 60 : 68, ig = n > 5 ? 12 : 16;
+      const top = 430;
+      menuList(ctx, items, this.sel, W / 2 - 250, top, 500, ih, ig, this.rects);
+      if (!this.sub) T(ctx, 'dificuldade da CPU', W / 2, top + (n - 1) * (ih + ig) + ih + 26, { size: 18, font: FF.FONT_T, weight: '700', color: Th.C.ash, lw: 4 });
+      const head = { play: 'JOGAR', extras: 'COFRE E EXTRAS' }[this.sub];
+      if (head) Th.metalText(ctx, head, W / 2, top - 46, 34, { metal: 'steel', spacing: 8 });
     }
-    T(ctx, 'Setas/WASD navegam · Enter/U confirma · Esc volta', W / 2, H - 30, { size: 18, font: FF.FONT_UI, weight: '600', color: '#8C93C9', lw: 4 });
+    T(ctx, 'Setas/WASD navegam  ·  Enter/U confirma  ·  Esc volta', W / 2, H - 30, { size: 18, font: FF.FONT_T, weight: '700', color: FF.Theme.C.ash, lw: 4 });
   };
 
   // =========================================================
@@ -419,6 +431,10 @@ FF.Scenes = (function () {
     FF.Audio.sfx('ok');
     FF.Audio.speak(FF.Chars[id].lines.intro, FF.Chars[id].voice);
     if (p === 0 && this.mode === 'cpu') this.roll = 40;
+    if (p === 0 && this.mode === 'tower') {
+      this.cur[1] = this.cur[0];
+      this.lock[1] = true;
+    }
     if (p === 0 && this.mode === 'training') {
       this.cur[1] = (this.cur[0] + 1) % FF.Chars.list.length;
       this.setSide(1);
@@ -426,7 +442,20 @@ FF.Scenes = (function () {
   };
   S.Select.prototype.start = function () {
     const ids = FF.Chars.list;
-    S.go(new S.Versus({ mode: this.mode, p1: ids[this.cur[0]], p2: ids[this.cur[1]], difficulty: FF.Settings.data.difficulty }));
+    const p1 = ids[this.cur[0]], p2 = ids[this.cur[1]];
+    if (this.mode === 'tower') {
+      return S.go(new S.Tower({ p1, ladder: FF.Modes.towerLadder(p1), idx: 0, earned: 0, continues: 0 }));
+    }
+    const ch = FF.Save.data.cheats || {};
+    const quick = this.mode === 'cpu' || this.mode === 'vs';
+    const opts = {
+      mode: this.mode, p1, p2, difficulty: FF.Settings.data.difficulty,
+      colors1: FF.Modes.colorsFor(p1),
+      colors2: this.mode === 'vs' || p1 !== p2 ? FF.Modes.colorsFor(p2) : null,
+      turbo: quick && !!ch['cheat-turbo'],
+      rules: quick && ch['cheat-meter'] ? { p1Meter: 100, p2Meter: this.mode === 'vs' ? 100 : 0 } : {},
+    };
+    S.go(new S.ArenaSelect(opts));
   };
 
   // =========================================================
@@ -435,7 +464,9 @@ FF.Scenes = (function () {
   S.Versus = function (opts) {
     this.opts = opts;
     this.t = 0;
-    this.m = [mock(opts.p1, 'win', 1), mock(opts.p2, 'win', -1, opts.p1 === opts.p2)];
+    this.m = [mock(opts.p1, 'win', 1), mock(opts.p2, 'win', -1, opts.p1 === opts.p2 && !opts.boss)];
+    this.m[0].colors = opts.colors1 || null;
+    this.m[1].colors = opts.colors2 || null;
   };
   S.Versus.prototype.enter = function () {
     const a = FF.Chars[this.opts.p1], b = FF.Chars[this.opts.p2];
@@ -487,8 +518,10 @@ FF.Scenes = (function () {
     ctx.restore();
     // lutadores entram pelos lados
     const scaleFor = (id) => 700 / FF.Chars[id].height * (id === 'jailson' ? 0.85 : 1);
-    drawMock(ctx, this.m[0], 430 - (1 - k) * 600, 1040, scaleFor(this.opts.p1), 1);
-    drawMock(ctx, this.m[1], W - 430 + (1 - k) * 600, 1040, scaleFor(this.opts.p2), 1);
+    mockBatch(ctx, () => {
+      drawMock(ctx, this.m[0], 430 - (1 - k) * 600, 1040, scaleFor(this.opts.p1), 1);
+      drawMock(ctx, this.m[1], W - 430 + (1 - k) * 600, 1040, scaleFor(this.opts.p2), 1);
+    });
     // nomes
     T(ctx, a.name, 120 - (1 - k) * 300, 150, { size: 96, align: 'left', color: a.look.nameColor, lw: 12 });
     T(ctx, a.title, 124 - (1 - k) * 300, 225, { size: 26, font: FF.FONT_UI, weight: '700', align: 'left', color: '#F3F6FF', lw: 6 });
@@ -535,107 +568,97 @@ FF.Scenes = (function () {
     ctx.restore();
   }
 
-  // tela de seleção no estilo dos jogos de luta modernos: cenário ao fundo,
-  // logotipo no centro, lutadores 3D grandes nas laterais e grade de retratos embaixo
+  // tela de seleção no estilo dos jogos de luta 3D da era PS2 (tema Forja):
+  // grade central de retratos em molduras de bronze, lutadores grandes sobre
+  // pedestais de pedra com fogo e placas de nome; tudo com identidade própria
   S.Select.prototype.render = function (ctx) {
     const t = this.t;
     const ids = FF.Chars.list;
-    const camX = FF.STAGE_W / 2 + 620 + Math.sin(t * 0.003) * 80;
-    FF.Stage.drawBack(ctx, camX, { hype: 0.35 }, t);
-    // gradação cinematográfica: topo e base escurecidos, centro quente
-    const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, 'rgba(12,8,30,0.7)');
-    g.addColorStop(0.45, 'rgba(60,20,50,0.25)');
-    g.addColorStop(0.66, 'rgba(12,8,30,0.35)');
-    g.addColorStop(1, 'rgba(8,6,20,0.92)');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, W, H);
+    const Th = FF.Theme, C = Th.C;
+    Th.backdrop(ctx, t, 0.6, { arena: 'servidor', angle: 0.9, embers: 0.8 });
 
-    // logotipo central
-    logo(ctx, W / 2, 250, Math.max(t, 80), 0.72);
+    // faixa do título com ornamentos
+    Th.metalText(ctx, 'ESCOLHA SEU LUTADOR', W / 2, 82, 58, { metal: 'bronze', spacing: 8, sweep: t / 260 });
+    ctx.save();
+    for (const sd of [-1, 1]) {
+      const g = ctx.createLinearGradient(W / 2 + sd * 430, 0, W / 2 + sd * 900, 0);
+      g.addColorStop(0, C.bronze);
+      g.addColorStop(1, 'rgba(176,122,58,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(Math.min(W / 2 + sd * 430, W / 2 + sd * 900), 80, 470, 3);
+      ctx.beginPath();
+      ctx.arc(W / 2 + sd * 420, 82, 7, 0, Math.PI * 2);
+      ctx.fillStyle = C.gold;
+      ctx.fill();
+    }
+    ctx.restore();
 
-    // lutadores grandes, virados um para o outro
-    const hideRight = this.mode === 'cpu' && !this.lock[0];
-    const scaleFor = (id) => (600 / FF.Chars[id].height) * (id === 'jailson' ? 0.86 : 1);
-    const FEET = 690;
+    // lutadores grandes sobre pedestais
+    const hideRight = (this.mode === 'cpu' && !this.lock[0]) || this.mode === 'tower';
+    const scaleFor = (id) => (560 / FF.Chars[id].height) * (id === 'jailson' ? 0.86 : 1);
+    const FEET = 830;
     for (let s = 0; s < 2; s++) {
-      const x0 = s === 0 ? 430 : W - 430;
+      const x0 = s === 0 ? 380 : W - 380;
+      Th.pedestal(ctx, x0, FEET, 380, t + s * 40, s === 0 ? 'p1' : 'p2');
       if (s === 1 && hideRight) {
-        FF.text(ctx, '?', x0, 420, { size: 280, color: 'rgba(255,225,240,0.35)', lw: 0 });
+        Th.metalText(ctx, '?', x0, FEET - 280, 300, { metal: 'steel' });
         continue;
       }
       const m = this.side[s];
       const k = 1 - U.easeOut(1 - this.slide[s]);
-      const x = x0 + (s === 0 ? -1 : 1) * 260 * k;
-      ctx.save();
-      ctx.globalAlpha = 1 - k;
-      ctx.fillStyle = 'rgba(5,4,20,0.5)';
-      ctx.beginPath();
-      ctx.ellipse(x, FEET + 4, 190, 30, 0, 0, Math.PI * 2);
-      ctx.fill();
-      drawMock(ctx, m, x, FEET, scaleFor(m.id), 1 - k);
-      ctx.restore();
+      const x = x0 + (s === 0 ? -1 : 1) * 220 * k;
+      (this._mq = this._mq || []).push([m, x, FEET, scaleFor(m.id)]);
+      // fogo do travamento: chama sobe pelo pedestal quando o jogador confirma
+      if (this.lock[s] && !FF.reduced) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const fg = ctx.createRadialGradient(x0, FEET, 20, x0, FEET - 200, 420);
+        fg.addColorStop(0, s === 0 ? 'rgba(255,120,30,0.35)' : 'rgba(80,160,255,0.35)');
+        fg.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = fg;
+        ctx.fillRect(x0 - 420, FEET - 620, 840, 700);
+        ctx.restore();
+      }
     }
 
-    // nomes acima da grade
+    if (this._mq && this._mq.length) {
+      const q = this._mq;
+      this._mq = [];
+      mockBatch(ctx, () => q.forEach(([m, x, y, sc]) => drawMock(ctx, m, x, y, sc, 1)));
+    }
+    // placas de nome sob os pedestais
     const nameOf = (s) => FF.Chars[ids[this.cur[s]]].name;
-    T(ctx, nameOf(0), 70, 718, { size: 50, align: 'left', color: '#FFFFFF', stroke: '#140E26', lw: 10 });
-    if (!hideRight) T(ctx, nameOf(1), W - 70, 718, { size: 50, align: 'right', color: '#FFFFFF', stroke: '#140E26', lw: 10 });
+    for (let s = 0; s < 2; s++) {
+      const x0 = s === 0 ? 380 : W - 380;
+      const lbl = s === 1 && hideRight ? (this.mode === 'tower' ? 'TORRE' : 'CPU') : nameOf(s);
+      Th.plate(ctx, x0 - 230, 912, 460, 72, { focus: this.lock[s] ? 1 : 0.15, t, label: lbl, size: 38 });
+      const tag = s === 0 ? 'JOGADOR 1' : this.mode === 'vs' ? 'JOGADOR 2' : this.mode === 'training' ? 'ALVO' : 'CPU';
+      T(ctx, tag, x0, 1010, { size: 20, font: FF.FONT_T, weight: '900', color: s === 0 ? C.flame : C.p2, lw: 5 });
+    }
 
-    // fichas laterais (atributos, frase e especial)
-    const info = (s, x, al) => {
-      const d = FF.Chars[ids[this.cur[s]]];
-      const y0 = 770;
-      T(ctx, `${d.role} · ${d.hp} HP`, x, y0, { size: 18, font: FF.FONT_UI, weight: '700', align: al, color: '#C9CEF5', lw: 4 });
-      wrap(ctx, `“${d.lines.intro}”`, x, y0 + 30, 470, 20, al, '#FFFFFF');
-      const stats = [['Força', d.stats.str], ['Velocidade', d.stats.spd], ['Defesa', d.stats.def], ['Inteligência', d.stats.int]];
-      stats.forEach((st, k) => {
-        const y = y0 + 92 + k * 28;
-        const bx = al === 'left' ? x + 128 : x - 128 - 230;
-        T(ctx, st[0], x, y, { size: 16, font: FF.FONT_UI, weight: '700', align: al, color: '#C9CEF5', lw: 4 });
-        const shown = (this.statsShown[s][k] = FF.reduced ? st[1] : FF.approach(this.statsShown[s][k], st[1], 0.16));
-        ctx.fillStyle = 'rgba(255,255,255,0.12)';
-        ctx.beginPath();
-        if (ctx.roundRect) ctx.roundRect(bx, y - 6, 230, 12, 4); else ctx.rect(bx, y - 6, 230, 12);
-        ctx.fill();
-        ctx.fillStyle = d.look.meter[0];
-        const fw = Math.max(4, (230 * shown) / 100);
-        ctx.beginPath();
-        const xx = al === 'left' ? bx : bx + 230 - fw;
-        if (ctx.roundRect) ctx.roundRect(xx, y - 6, fw, 12, 4); else ctx.rect(xx, y - 6, fw, 12);
-        ctx.fill();
-        T(ctx, String(st[1]), al === 'left' ? bx + 242 : bx - 12, y, { size: 16, font: FF.FONT_UI, weight: '700', align: al, color: '#FFFFFF', lw: 4 });
-      });
-      T(ctx, `Especial: ${d.superName}`, x, y0 + 214, { size: 20, align: al, color: '#FFC531', lw: 5 });
-      wrap(ctx, d.superDesc, x, y0 + 244, 470, 16, al, '#E6E9F7');
-    };
-    info(0, 70, 'left');
-    if (!hideRight) info(1, W - 70, 'right');
-
-    // grade de retratos 4 × 2
-    const cols = 4, tw = 128, th = 152, gap = 10;
+    // grade de retratos 4 × 2 em molduras de bronze
+    const cols = 4, tw = 150, th = 172, gap = 16;
     const gx0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2;
-    const gy0 = 742;
+    const gy0 = 190;
     this.rects.length = 0;
-    const slots = 8;
-    for (let i = 0; i < slots; i++) {
+    for (let i = 0; i < 8; i++) {
       const x = gx0 + (i % cols) * (tw + gap);
       const y = gy0 + Math.floor(i / cols) * (th + gap);
       const id = ids[i];
       ctx.save();
-      ctx.fillStyle = '#211D2A';
-      ctx.fillRect(x - 3, y - 3, tw + 6, th + 6);
+      ctx.fillStyle = '#0B080A';
+      ctx.fillRect(x - 4, y - 4, tw + 8, th + 8);
       if (!id) {
-        // vaga futura (personagem por vir)
-        ctx.fillStyle = '#2C2836';
+        // vaga trancada (um lutador ainda por vir)
+        const lg = ctx.createLinearGradient(0, y, 0, y + th);
+        lg.addColorStop(0, '#221B20');
+        lg.addColorStop(1, '#0D0A0C');
+        ctx.fillStyle = lg;
         ctx.fillRect(x, y, tw, th);
-        ctx.fillStyle = 'rgba(255,255,255,0.08)';
-        ctx.beginPath();
-        ctx.arc(x + tw / 2, y + 58, 26, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillRect(x + tw / 2 - 40, y + 92, 80, 60);
-        FF.text(ctx, '+', x + tw / 2, y + th - 30, { size: 34, color: 'rgba(255,255,255,0.35)', lw: 0 });
+        Th.metalText(ctx, '?', x + tw / 2, y + th / 2 - 8, 90, { metal: 'steel' });
+        T(ctx, 'EM BREVE', x + tw / 2, y + th - 20, { size: 15, font: FF.FONT_T, weight: '900', color: C.ash, lw: 3 });
         ctx.restore();
+        Th.frame(ctx, x, y, tw, th, { lw: 4, corner: 10, color: '#5A5258', hi: '#8A8288', lo: '#2A2428' });
         continue;
       }
       this.rects.push({ x, y, w: tw, h: th, i });
@@ -644,62 +667,96 @@ FF.Scenes = (function () {
       const sel1 = !hideRight && this.cur[1] === i && (this.mode !== 'training' || this.lock[0]);
       const mm = FF.Input.mouse;
       const hov = FF.UI.inside(mm.x, mm.y, x, y, tw, th);
-      this.lift[i] = FF.reduced ? 0 : FF.approach(this.lift[i], hov && !sel0 ? -4 : 0, 0.25);
+      this.lift[i] = FF.reduced ? 0 : FF.approach(this.lift[i], (hov || sel0 || sel1) ? -6 : 0, 0.25);
       const yy = y + this.lift[i];
       const pg = ctx.createLinearGradient(0, yy, 0, yy + th);
       pg.addColorStop(0, d.portraitTint);
-      pg.addColorStop(1, '#121020');
+      pg.addColorStop(0.55, '#1A1216');
+      pg.addColorStop(1, '#0B080A');
       ctx.fillStyle = pg;
       ctx.fillRect(x, yy, tw, th);
       ctx.beginPath();
       ctx.rect(x, yy, tw, th);
       ctx.clip();
-      FF.Anim.drawPortrait(ctx, id, x + tw / 2, yy + 76, 1.25, 1, 'normal');
+      // retrato apagado quando não está em foco, aceso quando escolhido
+      ctx.globalAlpha = sel0 || sel1 ? 1 : 0.72;
+      FF.Anim.drawPortrait(ctx, id, x + tw / 2, yy + 84, 1.4, 1, sel0 || sel1 ? 'smug' : 'normal');
+      ctx.globalAlpha = 1;
+      const sh = ctx.createLinearGradient(0, yy + th - 48, 0, yy + th);
+      sh.addColorStop(0, 'rgba(0,0,0,0)');
+      sh.addColorStop(1, 'rgba(0,0,0,0.85)');
+      ctx.fillStyle = sh;
+      ctx.fillRect(x, yy + th - 48, tw, 48);
       ctx.restore();
-      // moldura de seleção (P1 em fogo, P2/CPU em azul)
-      if (sel0 || sel1) {
+      T(ctx, d.name, x + tw / 2, yy + th - 18, { size: d.name.length > 7 ? 17 : 20, font: FF.FONT_T, weight: '900', color: sel0 || sel1 ? C.bone : C.ash, lw: 4 });
+      Th.frame(ctx, x, yy, tw, th, { lw: 4, corner: 10 });
+      // moldura de seleção: brasa para o jogador 1, azul para o 2/CPU
+      for (const [on, col, right] of [[sel0, 'p1', false], [sel1, 'p2', true]]) {
+        if (!on) continue;
         ctx.save();
-        ctx.lineWidth = 5;
-        const og = ctx.createLinearGradient(x, yy, x, yy + th);
-        og.addColorStop(0, sel0 ? '#FFC531' : '#7FD8FF');
-        og.addColorStop(1, sel0 ? '#FF5A1F' : '#2F7BFF');
-        ctx.strokeStyle = og;
-        ctx.strokeRect(x - 1, yy - 1, tw + 2, th + 2);
+        const pulse = FF.reduced ? 1 : 0.75 + 0.25 * Math.sin(t * 0.18);
+        ctx.shadowColor = col === 'p1' ? C.ember : C.p2;
+        ctx.shadowBlur = 22 * pulse;
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = col === 'p1' ? C.flame : C.p2;
+        const inset = sel0 && sel1 && right ? 7 : 0;
+        ctx.strokeRect(x - 3 + inset, yy - 3 + inset, tw + 6 - inset * 2, th + 6 - inset * 2);
         ctx.restore();
+        const lbl = col === 'p1' ? (this.lock[0] ? '1P ✔' : '1P') : this.mode === 'cpu' ? 'CPU' : this.mode === 'training' ? 'ALVO' : this.lock[1] ? '2P ✔' : '2P';
+        ctx.save();
+        ctx.font = `900 16px ${FF.FONT_T}`;
+        const w = ctx.measureText(lbl).width + 16;
+        const tx = right ? x + tw - w + 4 : x - 4;
+        ctx.fillStyle = col === 'p1' ? '#3A1406' : '#0A1A33';
+        ctx.fillRect(tx, yy - 26, w, 24);
+        ctx.restore();
+        T(ctx, lbl, tx + w / 2, yy - 14, { size: 16, font: FF.FONT_T, weight: '900', color: col === 'p1' ? C.flame : C.p2, lw: 0 });
       }
-      const tag = (label, col, right) => {
-        ctx.save();
-        ctx.font = `16px ${FF.FONT_D}`;
-        const w = ctx.measureText(label).width + 14;
-        const tx = right ? x + tw - w : x;
-        ctx.fillStyle = '#140E26';
-        ctx.fillRect(tx, yy - 24, w, 22);
-        ctx.fillStyle = col;
-        ctx.fillRect(tx, yy - 4, w, 3);
-        ctx.restore();
-        T(ctx, label, tx + w / 2, yy - 13, { size: 15, color: col, lw: 0 });
-      };
-      if (sel0) tag(this.lock[0] ? 'P1 OK' : 'P1', '#FFC531', false);
-      if (sel1) tag(this.mode === 'cpu' ? 'CPU' : this.mode === 'training' ? 'ALVO' : this.lock[1] ? 'P2 OK' : 'P2', '#7FD8FF', true);
     }
 
-    // atalhos nos cantos, como nos menus de console
-    const chip = (label, x, al) => {
-      ctx.save();
-      ctx.font = `700 18px ${FF.FONT_UI}`;
-      const w = ctx.measureText(label).width + 26;
-      const cx = al === 'right' ? x - w : x;
-      ctx.fillStyle = 'rgba(20,14,38,0.7)';
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(cx, 22, w, 34, 17); else ctx.rect(cx, 22, w, 34);
-      ctx.fill();
-      ctx.restore();
-      T(ctx, label, cx + w / 2, 40, { size: 18, font: FF.FONT_UI, weight: '700', color: '#F3F6FF', lw: 0 });
+    // ficha do lutador (atributos e especial) sob a grade, um lado por jogador
+    const px = gx0 - 20, pw = cols * tw + (cols - 1) * gap + 40, py = gy0 + 2 * th + gap + 34, ph = 300;
+    Th.panel(ctx, px, py, pw, ph);
+    const info = (s, x, w) => {
+      const d = FF.Chars[ids[this.cur[s]]];
+      const tint = s === 0 ? C.flame : C.p2;
+      T(ctx, `${d.role} · ${d.hp} de vida`, x, py + 28, { size: 16, font: FF.FONT_UI, weight: '700', align: 'left', color: C.ash, lw: 3 });
+      const stats = [['Força', d.stats.str], ['Velocidade', d.stats.spd], ['Defesa', d.stats.def], ['Inteligência', d.stats.int]];
+      stats.forEach((st, k) => {
+        const y = py + 62 + k * 30;
+        T(ctx, st[0], x, y, { size: 15, font: FF.FONT_T, weight: '700', align: 'left', color: C.bone, lw: 3 });
+        const bx = x + 118, bw = w - 160;
+        const shown = (this.statsShown[s][k] = FF.reduced ? st[1] : FF.approach(this.statsShown[s][k], st[1], 0.16));
+        ctx.fillStyle = '#0A0708';
+        ctx.fillRect(bx - 2, y - 7, bw + 4, 14);
+        const g = ctx.createLinearGradient(bx, 0, bx + bw, 0);
+        g.addColorStop(0, s === 0 ? '#7A1E08' : '#0E3A7A');
+        g.addColorStop(1, tint);
+        ctx.fillStyle = g;
+        ctx.fillRect(bx, y - 5, Math.max(3, (bw * shown) / 100), 10);
+        T(ctx, String(st[1]), bx + bw + 30, y, { size: 15, font: FF.FONT_UI, weight: '700', color: C.bone, lw: 3 });
+      });
+      Th.metalText(ctx, d.superName, x, py + 200, 22, { metal: s === 0 ? 'fire' : 'steel', align: 'left' });
+      wrap(ctx, d.superDesc, x, py + 232, w - 10, 14, 'left', '#D8CFC2');
     };
-    chip('Esc  voltar', 24, 'left');
-    chip({ cpu: 'P1  vs  CPU', vs: 'P1  vs  P2', training: this.lock[0] ? 'Treino · escolha o alvo' : 'Treino' }[this.mode], W - 24, 'right');
+    const half = (pw - 60) / 2;
+    info(0, px + 22, half);
+    if (!hideRight) info(1, px + 38 + half, half);
+    else Th.metalText(ctx, this.mode === 'tower' ? 'SEIS LUTAS E O CHEFE' : 'A CPU ESCOLHE DEPOIS', px + 38 + half + half / 2, py + ph / 2, 22, { metal: 'steel' });
+    ctx.fillStyle = 'rgba(176,122,58,0.45)';
+    ctx.fillRect(px + pw / 2 - 1, py + 18, 2, ph - 36);
+
+    // frase de entrada do lutador 1 (sotaque de personalidade)
+    const q = FF.Chars[ids[this.cur[0]]].lines.intro;
+    T(ctx, `“${q}”`, 380, 165, { size: 22, font: FF.FONT_UI, weight: '700', color: C.bone, lw: 5 });
+    if (!hideRight) T(ctx, `“${FF.Chars[ids[this.cur[1]]].lines.intro}”`, W - 380, 165, { size: 22, font: FF.FONT_UI, weight: '700', color: C.bone, lw: 5 });
+
+    // atalhos nos cantos
+    Th.plate(ctx, 24, 20, 200, 44, { label: 'ESC  VOLTAR', size: 17 });
+    const modeLbl = { cpu: '1P  CONTRA  CPU', vs: '1P  CONTRA  2P', training: this.lock[0] ? 'TREINO · ALVO' : 'TREINO', tower: 'TORRE' }[this.mode] || '';
+    Th.plate(ctx, W - 304, 20, 280, 44, { label: modeLbl, size: 17 });
     if (this.go > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${Math.max(0, (this.go - 60) / 20) * 0.6})`;
+      ctx.fillStyle = `rgba(255,190,120,${Math.max(0, (this.go - 60) / 20) * 0.5})`;
       ctx.fillRect(0, 0, W, H);
     }
   };
@@ -735,7 +792,25 @@ FF.Scenes = (function () {
     FF.Audio.playMusic('battle');
   };
   S.Fight.prototype.finish = function (w) {
-    S.go(new S.Results(this.opts, w, this.battle));
+    const B = this.battle, sv = FF.Save;
+    if (this.opts.mode !== 'training') {
+      sv.data.stats.fights++;
+      if (w === 0 || this.opts.mode === 'vs') sv.data.stats.wins++;
+      sv.save();
+    }
+    if (this.opts.onDone) return this.opts.onDone(w, B);
+    // luta rápida: vitória sobre a CPU rende Commits; versus rende para os dois
+    let earned = (B.finishResult && B.finishResult.coins) || 0;
+    if (this.opts.mode === 'cpu' && w === 0) {
+      const bonus = { easy: 15, normal: 25, hard: 40 }[this.opts.difficulty] || 25;
+      sv.addCoins(bonus);
+      earned += bonus;
+    } else if (this.opts.mode === 'vs') {
+      sv.addCoins(10);
+      earned += 10;
+    }
+    B.earned = earned;
+    S.go(new S.Results(this.opts, w, B));
   };
   S.Fight.prototype.pauseItems = function () {
     const B = this.battle;
@@ -794,6 +869,7 @@ FF.Scenes = (function () {
       return;
     }
     B.update();
+    if (this.opts.turbo && B.time % 4 === 0) B.update(); // truque do Cofre: 25% mais rápido
   };
   S.Fight.prototype.pauseAction = function (act) {
     const B = this.battle;
@@ -833,7 +909,7 @@ FF.Scenes = (function () {
       ctx.translate(-W / 2, -H / 2);
       if (this.showMoves) moveList(ctx, B);
       else {
-        T(ctx, 'PAUSA', W / 2, 200, { size: 90, color: '#FFC531', lw: 12 });
+        FF.Theme.metalText(ctx, 'PAUSA', W / 2, 200, 90, { metal: 'bronze', spacing: 14 });
         const items = this.pauseItems();
         menuList(ctx, items, this.pauseSel, W / 2 - 260, 300, 520, 62, 14, this.rects);
       }
@@ -841,7 +917,7 @@ FF.Scenes = (function () {
     }
   };
   function moveList(ctx, B) {
-    T(ctx, 'Lista de golpes', W / 2, 90, { size: 56, color: '#FFC531' });
+    FF.Theme.metalText(ctx, 'Lista de golpes', W / 2, 90, 50, { metal: 'bronze', spacing: 6 });
     B.f.forEach((f, i) => {
       const x = i === 0 ? 140 : W / 2 + 60;
       const d = f.def;
@@ -853,12 +929,14 @@ FF.Scenes = (function () {
         [d.secondaryName.replace(' (I+K)', ''), `${kl('sec')}  ou  I + K`],
         ...d.specialList.map((s) => [s.name, `${kl(s.key)}  ou  ${s.label}`]),
         ['Agarrão', `${kl('grab')}  ou  U + J (perto)`],
-        ['Dash', 'frente/trás duas vezes'],
-        ['Upper lançador → combo aéreo', '↓ + O, depois ↑ no acerto'],
+        ['Passo lateral (desvia de golpes retos)', `${kl('stIn')} / ${kl('stOut')}  ou  analógico direito ↑/↓`],
+        ['Upper lançador → combate aéreo', '↓ + O, depois segure ↑ no acerto'],
+        ['Quebra-combo (34% da barra, 2 por luta)', `${kl('grab')}  durante um combo do rival`],
+        ['Fechamento (fim da luta)', `encadeie golpes · ${kl('sup')} fecha com ${(FF.Finisher.SIG[d.id] || {}).name || 'assinatura'}`],
       ];
       rows.forEach((r, k) => {
-        T(ctx, r[0], x, 250 + k * 70, { size: 26, font: FF.FONT_UI, weight: '700', align: 'left', color: '#F3F6FF', lw: 5 });
-        T(ctx, r[1], x, 280 + k * 70, { size: 22, font: FF.FONT_UI, weight: '600', align: 'left', color: '#8C93C9', lw: 4 });
+        T(ctx, r[0], x, 240 + k * 62, { size: 24, font: FF.FONT_UI, weight: '700', align: 'left', color: '#F3F6FF', lw: 5 });
+        T(ctx, r[1], x, 267 + k * 62, { size: 20, font: FF.FONT_UI, weight: '600', align: 'left', color: '#8C93C9', lw: 4 });
       });
     });
     T(ctx, 'Comandos se invertem sozinhos conforme o lado do personagem · Enter ou Esc volta', W / 2, H - 50, { size: 20, font: FF.FONT_UI, weight: '700', color: '#C9CEF5', lw: 4 });
@@ -878,6 +956,8 @@ FF.Scenes = (function () {
     this.mock = mock(id, 'win', 1, w === 1 && opts.p1 === opts.p2);
     this.stats = battle.stats;
     this.rounds = battle.rounds.wins.slice();
+    this.earned = battle.earned || 0;
+    this.fin = battle.finishResult;
   };
   S.Results.prototype.enter = function () {
     FF.Audio.playMusic('victory');
@@ -916,7 +996,7 @@ FF.Scenes = (function () {
     const k = FF.reduced ? 1 : U.easeOut(U.clamp(this.t / 20, 0, 1));
     drawMock(ctx, this.mock, 520 - (1 - k) * 300, 1010, 1.8, 1);
     const head = this.opts.mode === 'cpu' ? (this.w === 0 ? 'YOU WIN' : 'YOU LOSE') : `JOGADOR ${this.w + 1} VENCE`;
-    T(ctx, head, 1300, 140, { size: 110, color: '#FFC531', lw: 14 });
+    FF.Theme.metalText(ctx, head, 1300, 140, 96, { metal: 'fire', spacing: 6 });
     T(ctx, def.name, 1300, 252, { size: 60, color: def.look.nameColor });
     T(ctx, `“${def.lines.win}”`, 1300, 326, { size: 30, font: FF.FONT_UI, weight: '700', color: '#F3F6FF', lw: 6 });
     // resumo da partida em números grandes com rótulo curto
@@ -942,7 +1022,9 @@ FF.Scenes = (function () {
       T(ctx, tl[0], x + tw / 2, 426, { size: 50, color: '#F3F6FF', lw: 0, alpha: kk });
       T(ctx, tl[1], x + tw / 2, 470, { size: 20, font: FF.FONT_UI, weight: '700', color: '#C9CEF5', lw: 0, alpha: kk });
     });
-    menuList(ctx, [{ label: 'Revanche' }, { label: 'Trocar personagem' }, { label: 'Menu principal' }], this.sel, 1060, 560, 480, 72, 18, this.rects);
+    if (this.fin && (this.fin.chain || this.fin.sig)) T(ctx, `Fechamento: ${this.fin.rank} · cadeia ${this.fin.chain}${this.fin.name ? ' · ' + this.fin.name : ''}`, 1300, 528, { size: 24, font: FF.FONT_UI, weight: '800', color: '#4DF3E8', lw: 5 });
+    menuList(ctx, [{ label: 'Revanche' }, { label: 'Trocar personagem' }, { label: 'Menu principal' }], this.sel, 1060, 570, 480, 72, 18, this.rects);
+    if (this.earned) T(ctx, `+${this.earned} Commits  ·  total ${FF.Save.data.coins}`, 1300, 870, { size: 34, color: '#FFC531', lw: 7 });
   };
 
   // =========================================================
@@ -953,6 +1035,7 @@ FF.Scenes = (function () {
     lp: 'Soco leve', mp: 'Soco médio', hp: 'Soco forte', lk: 'Chute leve', mk: 'Chute médio', hk: 'Chute forte',
     grab: 'Agarrão', sec: 'Especial secundário', sup: 'Especial definitivo',
     sp1: 'Especial 1 · projétil', sp2: 'Especial 2 · upper', sp3: 'Especial 3 · avanço', sp4: 'Especial 4 · meia-lua',
+    stIn: 'Passo lateral · fundo', stOut: 'Passo lateral · frente',
   };
   S.Controls = function () {
     this.t = 0;
@@ -1026,11 +1109,11 @@ FF.Scenes = (function () {
   };
   S.Controls.prototype.render = function (ctx) {
     backdrop(ctx, this.t, 0.78);
-    T(ctx, 'Controles', W / 2, 70, { size: 60, color: '#FFC531' });
+    FF.Theme.metalText(ctx, 'Controles', W / 2, 70, 54, { metal: 'bronze', spacing: 6 });
     const rows = this.rows();
     this.rects.length = 0;
     const b = FF.Settings.data.bindings;
-    const x0 = 90, colW = 270, rh = 45, y0 = 160;
+    const x0 = 90, colW = 270, rh = rows.length > 19 ? 41 : 45, y0 = 160;
     T(ctx, 'Jogador 1', x0 + 310 + colW / 2, y0 - 30, { size: 26, color: '#4DF3E8' });
     T(ctx, 'Jogador 2', x0 + 310 + colW + 20 + colW / 2, y0 - 30, { size: 26, color: '#FF6A78' });
     rows.forEach((r, i) => {
@@ -1167,10 +1250,11 @@ FF.Scenes = (function () {
   };
   S.Settings.prototype.render = function (ctx) {
     backdrop(ctx, this.t, 0.75);
-    T(ctx, 'Configurações', W / 2, 120, { size: 64, color: '#FFC531' });
+    FF.Theme.metalText(ctx, 'Configurações', W / 2, 120, 57, { metal: 'bronze', spacing: 6 });
     menuList(ctx, this.items(), this.sel, W / 2 - 330, 240, 660, 70, 18, this.rects);
     T(ctx, '←/→ ajusta · Enter alterna · Esc volta', W / 2, H - 40, { size: 20, font: FF.FONT_UI, weight: '700', color: '#8C93C9', lw: 4 });
   };
 
+  S._h = { backdrop, menuList, mouseSel, mock, drawMock, mockBatch };
   return S;
 })();

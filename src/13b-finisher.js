@@ -29,6 +29,7 @@ FF.Finisher = (function () {
     marcus: { name: 'Rolo Compressor', line: 'Rolamento em produção!', end: 'flatten', stamp: 'ACHATADO NO DEPLOY', color: '#FF8A3C', fx: 'dust' },
     tom: { name: 'Desligamento Imediato', line: 'Pode passar no RH.', end: 'fired', stamp: 'DESLIGADO', color: '#7FD8FF', fx: 'code' },
     rodolfo: { name: 'Saque Final', line: 'Ponto, set e demissão!', end: 'smash', stamp: 'PONTO, SET E DEMISSÃO', color: '#D8F04A', fx: 'stars' },
+    ed: { name: 'Chamado Encerrado', line: 'Chamado fechado. Sem solução.', end: 'stamp', stamp: 'CHAMADO ENCERRADO', color: '#8FD0FF', fx: 'code' },
   };
 
   const RANKS = [

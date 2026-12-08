@@ -333,11 +333,6 @@ FF.Audio = (function () {
         osc('sine', 300, t, 0.16, 0.25 * v, d, { to: 120 });
         osc('sine', 260, t + 0.18, 0.16, 0.25 * v, d, { to: 100 });
         break;
-      case 'tadalas':
-        osc('sawtooth', 55, t, 1.1, 0.35 * v, d, { to: 440, glide: 0.9, lp: 1800 });
-        osc('square', 110, t + 0.5, 0.6, 0.12 * v, d, { to: 220, lp: 1200 });
-        noise(t, 0.9, 0.3 * v, d, 'lowpass', 900);
-        break;
       case 'heartbeat':
         osc('sine', 70, t, 0.12, 0.5 * v, d, { to: 45 });
         osc('sine', 70, t + 0.16, 0.12, 0.4 * v, d, { to: 45 });

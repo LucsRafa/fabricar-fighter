@@ -12,7 +12,7 @@ FF.Rounds = (function () {
       this.round = 0;
       this.phase = 'none';
       this.t = 0;
-      this.timer = ROUND_TIME;
+      this.timer = this.B && this.B.timeLimit ? this.B.timeLimit * 60 : ROUND_TIME;
       this.fighting = false;
       this.slow = false;
       this.matchOver = false;
@@ -35,7 +35,7 @@ FF.Rounds = (function () {
       this.round++;
       this.phase = 'intro';
       this.t = 0;
-      this.timer = ROUND_TIME;
+      this.timer = this.B && this.B.timeLimit ? this.B.timeLimit * 60 : ROUND_TIME;
       this.fighting = false;
       this.slow = false;
       this.koLoser = null;
@@ -72,6 +72,7 @@ FF.Rounds = (function () {
           break;
         case 'fight':
           if (!B.training && !B.freeze) {
+            if (B.timeLimit && this.timer > B.timeLimit * 60) this.timer = B.timeLimit * 60;
             this.timer--;
             if (this.timer <= 0) this.timeOver();
           }
@@ -164,6 +165,23 @@ FF.Rounds = (function () {
     }
     matchEnd(w) {
       const B = this.B;
+      // Fechamento: o vencedor ganha uma janela para encadear golpes no perdedor tonto
+      if (!B.training && !B.noFinisher && !B.finisherDone && FF.Finisher) {
+        B.finisherDone = true;
+        this.phase = 'finisher';
+        this.t = 0;
+        this.winner = w;
+        this.fighting = true;
+        this.slow = false;
+        B.finisher = new FF.Finisher.Finisher(B, w);
+        B.finisher.start();
+        return;
+      }
+      this.finalizeMatch(w);
+    }
+    finalizeMatch(w) {
+      const B = this.B;
+      this.fighting = false;
       this.phase = 'matchEnd';
       this.t = 0;
       this.winner = w;

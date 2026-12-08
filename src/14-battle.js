@@ -33,7 +33,6 @@ FF.Battle = (function () {
       return c;
     };
     FF.Chars.list.forEach((id) => (SPR[id] = glow(FF.Chars[id].look.glow)));
-    SPR.tadalas = glow('rgba(255,170,60,0.22)');
     SPR.heal = glow('rgba(124,255,138,0.22)');
     SPR.smoke = glow('rgba(220,224,236,0.20)');
     return SPR;
@@ -44,8 +43,19 @@ FF.Battle = (function () {
       this.mode = opts.mode; // cpu | vs | training
       this.training = opts.mode === 'training';
       this.difficulty = opts.difficulty || 'normal';
-      const mirror = opts.p1 === opts.p2;
-      this.f = [new FF.Fighter(opts.p1, 0, this, false), new FF.Fighter(opts.p2, 1, this, mirror)];
+      const mirror = opts.p1 === opts.p2 && !opts.boss;
+      this.opts = opts;
+      this.arena = new FF.Arena.State(opts.arena || 'fabrica');
+      this.timeLimit = opts.timeLimit || 0;
+      this.noFinisher = !!opts.noFinisher;
+      this.rules = opts.rules || {};
+      this.finisher = null;
+      this.finishResult = null;
+      this.hazardKOs = [0, 0];
+      this.f = [
+        new FF.Fighter(opts.p1, 0, this, false, { colors: opts.colors1 || null, hpMul: this.rules.p1HpMul }),
+        new FF.Fighter(opts.p2, 1, this, mirror, { colors: opts.colors2 || null, boss: opts.boss || null, hpMul: this.rules.p2HpMul }),
+      ];
       this.inputs = [new FF.Input.PlayerInput(0), new FF.Input.PlayerInput(1)];
       this.f[0].input = this.inputs[0];
       this.f[1].input = this.inputs[1];
@@ -82,9 +92,9 @@ FF.Battle = (function () {
       this.onFinish = opts.onFinish || null;
       this.stats = {
         hits: 0, blocks: 0, throws: 0, specials: 0, supers: {}, cladiioStrikes: 0, cladiioDamage: 0,
-        immuneHits: 0, tadalasFrames: 0, tadalasActivations: 0, tadalasEnded: 0, superCombos: 0, frames: 0,
+        superCombos: 0, frames: 0,
         rollHits: 0, rollDamage: 0, whipHits: 0, whipDamage: 0, ballHits: 0, ballDamage: 0, glpiHits: 0, glpiDamage: 0,
-        testerActivations: 0, testerHealed: 0, sleepFrames: 0, fumadaActivations: 0, fumadaFrames: 0, fumadaLoss: 0,
+        testerActivations: 0, testerHealed: 0, sleepFrames: 0, fumadaActivations: 0, fumadaLoss: 0,
       };
       this.rounds = new FF.Rounds(this);
       this.rounds.startRound();
@@ -92,8 +102,15 @@ FF.Battle = (function () {
 
     resetPositions() {
       const mid = FF.STAGE_W / 2;
+      const rn = this.rounds ? this.rounds.round : 1;
+      this.arena.reset(((rn - 1) * 1.15) % (Math.PI * 2));
+      this.cam.lo = this.arena.lo;
+      this.cam.hi = this.arena.hi;
       this.f[0].resetRound(mid - 330, 1);
       this.f[1].resetRound(mid + 330, -1);
+      // regras de modo (história / torre)
+      if (this.rules.p1Meter) this.f[0].meter = this.rules.p1Meter;
+      if (this.rules.p2Meter) this.f[1].meter = this.rules.p2Meter;
       this.projectiles.length = 0;
       this.stands.length = 0;
       this.freeze = null;
@@ -133,7 +150,39 @@ FF.Battle = (function () {
       FF.Audio.sfx('ready');
       if (!f.speech && this.rounds.fighting) f.say(f.def.lines.ready);
     }
+    // perigo de arena: dano grande e, se zerar a vida, nocaute de arena
+    onHazard(f, hz) {
+      const o = f.opp;
+      this.stats.hazards = (this.stats.hazards || 0) + 1;
+      FF.Combat.damage(f, hz.dmg);
+      this.message(hz.text, -1, 'big', 80);
+      this.cam.shake(30);
+      this.fx.flash = 8;
+      this.hype = 1;
+      const hx = f.x, hy = f.y - f.def.height * 0.5;
+      for (let i = 0; i < 4; i++) {
+        if (hz.fx === 'shock') this.fx.spark(hx, hy + FF.U.rand(-80, 80), -o.facing, hz.color, 14, 1.4);
+        else if (hz.fx === 'steam') this.fx.steam(hx, hy, 3);
+        else if (hz.fx === 'splash') this.fx.ring(hx, f.y, hz.color, 200 + i * 60);
+        else this.fx.dust(hx, f.y, 10);
+      }
+      this.fx.ring(hx, hy, hz.color, 300);
+      FF.Audio.sfx(hz.fx === 'shock' ? 'counter' : 'punchH');
+      f.setState('juggle', true);
+      f.airborne = true;
+      f.vy = -15;
+      f.vx = -Math.sign(f.vx || -o.facing) * 7;
+      f.juggleKD = true;
+      f.juggleInvuln = true;
+      f.juggleCount = FF.JUGGLE_LIMIT;
+      if (f.hp <= 0) {
+        this.hazardKOs[o.slot]++;
+        this.message('NOCAUTE DE ARENA', o.slot, 'callout', 90);
+        this.rounds.onKO(f, o);
+      }
+    }
     onHit(att, def, dmg) {
+      if (this.finisher) this.finisher.onHit(att);
       const c = this.combos[att.slot] || (this.combos[att.slot] = { hits: 0, dmg: 0, t: 0, pop: 0, superShown: false });
       if (def.comboHits <= 1) {
         c.hits = 0;
@@ -160,6 +209,14 @@ FF.Battle = (function () {
         if (def.comboHits > this.trainingStats.maxHits) this.trainingStats.maxHits = def.comboHits;
         if (def.comboDmg > this.trainingStats.maxDmg) this.trainingStats.maxDmg = def.comboDmg;
       }
+    }
+    // posição na tela de quem está em outra profundidade (z)
+    depthOf(f) {
+      if (!this.use3D()) return { k: 1, oy: 0 };
+      return FF.Arena.depth(f.z || 0);
+    }
+    use3D() {
+      return FF.GL.ok && !FF.force2D;
     }
     worldToScreen(x, y) {
       const z = this.cam.zoom;
@@ -208,11 +265,15 @@ FF.Battle = (function () {
       if (this.darkT > 0) this.darkT--;
       if (this.smokeT > 0) this.smokeT--;
       if (this.winPop && this.winPop.t > 0) this.winPop.t--;
+      // fechamento: durante a cena final o resto da luta fica parado
+      if (this.finisher && this.finisher.update()) {
+        this.fx.update();
+        this.cam.update(this.f[0], this.f[1]);
+        return;
+      }
       for (const f of this.f) {
         if (f.id !== 'thiago' || !f.emberPos) continue;
-        const every = f.fumada > 0 ? 2 : 6;
-        if (this.time % every === 0) this.fx.smoke(f.emberPos.x, f.emberPos.y - 6, f.fumada > 0 ? 1.3 : 0.7, f.facing * 0.4);
-        if (f.fumada > 0 && this.time % 3 === 0) this.fx.smoke(f.x + U.rand(-60, 60), f.y - U.rand(40, f.def.height), 1.1, 0);
+        if (this.time % 6 === 0) this.fx.smoke(f.emberPos.x, f.emberPos.y - 6, 0.7, f.facing * 0.4);
       }
       // câmera lenta do K.O.
       if (this.rounds.slow && this.time % 3 !== 0) {
@@ -236,6 +297,9 @@ FF.Battle = (function () {
       for (const f of this.f) f.update();
       for (const s of this.stands) s.update(this);
       this.stands = this.stands.filter((s) => !s.done);
+      this.arena.realign(this);
+      this.cam.lo = this.arena.lo;
+      this.cam.hi = this.arena.hi;
       FF.Combat.step(this);
       this.rounds.update();
       this.fx.update();
@@ -261,6 +325,7 @@ FF.Battle = (function () {
 
     // ---------- renderização ----------
     drawFighter(ctx, f, alpha) {
+      if (f.uber && f.uber.hide) return; // dentro do carro
       ctx.save();
       let ox = 0;
       if (f.hitstop > 0 && ['hitstun', 'juggle', 'blockstun', 'dizzy'].includes(f.state)) ox = (f.hitstop % 2 ? 1 : -1) * 5;
@@ -270,13 +335,16 @@ FF.Battle = (function () {
         ctx.globalAlpha = (tr.life / 8) * 0.35;
         ctx.translate(tr.x, tr.y);
         ctx.scale(tr.facing, 1);
-        const col = f.tadalas > 0 ? '#FFC531' : f.fumada > 0 ? '#C9CEDB' : f.def.look.trail;
+        const col = f.def.look.trail;
         FF.Anim.drawBody(ctx, f, tr.pose, col);
         ctx.restore();
       }
-      ctx.translate(f.x + ox, f.y);
-      ctx.scale(f.facing, 1);
+      const dp = this.depthOf(f);
+      const cx = this.cam.x;
+      ctx.translate(cx + dp.k * (f.x + ox - cx), dp.oy + dp.k * f.y);
+      ctx.scale(f.facing * dp.k, dp.k * (1 - (f.squash || 0)));
       if (alpha != null) ctx.globalAlpha = alpha;
+      if (f.vanish) ctx.globalAlpha *= 1 - f.vanish;
       const pose = FF.Anim.pose(f);
       const J = FF.Anim.drawBody(ctx, f, pose, f.flash > 0 && f.flash % 2 ? '#FFFFFF' : null);
       ctx.restore();
@@ -287,6 +355,87 @@ FF.Battle = (function () {
       }
       if (J) f.headPos = { x: f.x + J.head.x * f.facing, y: f.y + J.head.y - J.ground };
       if (J && J.fh) f.handPos = { x: f.x + J.fh.x * f.facing * 0.93, y: f.y + J.fh.y - J.ground };
+    }
+    // carro do Uber (3D; no modo 2D, um desenho simples)
+    drawCar(ctx, car) {
+      const dp = FF.Arena && this.use3D() ? FF.Arena.depth(0) : { k: 1, oy: 0 };
+      const cx = this.cam.x;
+      const x = cx + dp.k * (car.x - cx), y = dp.oy;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(car.facing * dp.k, dp.k);
+      if (!FF.GL.drawCar(ctx, car)) {
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.beginPath();
+        ctx.ellipse(0, 4, 230, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#17181F';
+        ctx.beginPath();
+        ctx.roundRect(-220, -100, 440, 76, 30);
+        ctx.roundRect(-140, -165, 250, 75, 26);
+        ctx.fill();
+        ctx.fillStyle = '#5FA8D8';
+        ctx.fillRect(-120, -150, 95, 45);
+        ctx.fillRect(-15, -150, 100, 45);
+        ctx.fillStyle = '#101014';
+        for (const wx of [-130, 130]) {
+          ctx.beginPath();
+          ctx.arc(wx, -34, 36, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#FFF3B0';
+        ctx.fillRect(205, -86, 18, 16);
+      }
+      ctx.restore();
+      FF.text(ctx, 'UBER', x - car.facing * 18 * dp.k, y - 196 * dp.k, { size: 30 * dp.k, color: '#17181F', stroke: '#F3F6FF', lw: 6 });
+    }
+    // gaiola de fumaça (Thiago): barras de fumaça ondulando em volta do rival
+    drawCage(ctx, f) {
+      const dp = this.depthOf(f);
+      const cx = this.cam.x;
+      const x = cx + dp.k * (f.x - cx), y = dp.oy + dp.k * f.y;
+      const h = f.def.height * dp.k * 1.12, w = Math.max(110, f.def.width * 1.15) * dp.k;
+      const t = this.time;
+      const fade = Math.min(1, f.caged / 30, (FF.Specials.CAGE_FRAMES - f.caged + 1) / 12);
+      ctx.save();
+      ctx.lineCap = 'round';
+      // névoa interna
+      const g = ctx.createRadialGradient(x, y - h * 0.5, 10, x, y - h * 0.5, w * 1.4);
+      g.addColorStop(0, `rgba(220,224,236,${0.28 * fade})`);
+      g.addColorStop(1, 'rgba(220,224,236,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - w * 1.5, y - h * 1.2, w * 3, h * 1.3);
+      // barras: atrás mais apagadas, na frente mais fortes
+      const n = 9;
+      for (const front of [false, true]) {
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2 + t * 0.01;
+          const isFront = Math.sin(a) > 0;
+          if (isFront !== front) continue;
+          const bx = x + Math.cos(a) * w;
+          ctx.strokeStyle = front ? `rgba(236,239,246,${0.85 * fade})` : `rgba(180,186,204,${0.45 * fade})`;
+          ctx.lineWidth = (front ? 16 : 11) * dp.k;
+          ctx.beginPath();
+          for (let k = 0; k <= 10; k++) {
+            const yy = y - (h * k) / 10;
+            const xx = bx + Math.sin(t * 0.12 + k * 0.9 + i) * 7 * dp.k;
+            if (k === 0) ctx.moveTo(xx, yy);
+            else ctx.lineTo(xx, yy);
+          }
+          ctx.stroke();
+        }
+        if (!front) continue;
+        // aros de cima e de baixo
+        ctx.strokeStyle = `rgba(236,239,246,${0.75 * fade})`;
+        ctx.lineWidth = 12 * dp.k;
+        for (const yy of [y - h, y - 4]) {
+          ctx.beginPath();
+          ctx.ellipse(x, yy, w, w * 0.22, 0, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+      FF.text(ctx, (f.caged / 60).toFixed(1), x, y - h - 30 * dp.k, { size: 40 * dp.k, color: '#E6E9F2', lw: 7 });
     }
     // chicote do Tom (linha curva da mão até o alvo)
     drawWhip(ctx, f) {
@@ -354,17 +503,21 @@ FF.Battle = (function () {
       ctx.restore();
     }
     drawShadow(ctx, f) {
+      if (f.uber && f.uber.hide) return; // dentro do carro
       const h = Math.max(0, -f.y);
       const s = Math.max(0.35, 1 - h / 500);
+      const dp = this.depthOf(f);
+      const cx = this.cam.x;
+      if (f.vanish >= 1) return;
       ctx.save();
       ctx.fillStyle = 'rgba(5,4,20,0.45)';
       ctx.beginPath();
-      ctx.ellipse(f.x, 4, f.def.width * 0.9 * s, 18 * s, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + dp.k * (f.x - cx), dp.oy + 4 * dp.k, f.def.width * 0.9 * s * dp.k, 18 * s * dp.k, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
     drawAura(ctx, f) {
-      if (f.fumada > 0 || f.sleeping > 0) {
+      if (f.sleeping > 0) {
         const h = f.def.height;
         ctx.save();
         const g = ctx.createRadialGradient(f.x, f.y - h * 0.45, 20, f.x, f.y - h * 0.45, h * 0.8);
@@ -375,19 +528,6 @@ FF.Battle = (function () {
         ctx.restore();
         return;
       }
-      if (f.tadalas <= 0 && !(f.state === 'super' && f.id === 'marcelao' && f.superFrame > 50)) return;
-      const h = f.def.height;
-      const pulse = 1 + Math.sin(this.time * 0.3) * 0.06;
-      ctx.save();
-      const g = ctx.createRadialGradient(f.x, f.y - h * 0.5, 20, f.x, f.y - h * 0.5, h * 0.75 * pulse);
-      g.addColorStop(0, 'rgba(255,197,49,0.35)');
-      g.addColorStop(0.6, 'rgba(232,50,60,0.25)');
-      g.addColorStop(1, 'rgba(232,50,60,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(f.x - h, f.y - h * 1.3, h * 2, h * 1.5);
-      ctx.restore();
-      if (f.tadalas > 0 && this.time % 2 === 0) this.fx.aura(f.x, f.y, h);
-      if (f.tadalas > 0 && this.time % 40 === 0) FF.Audio.sfx('heartbeat', 0.6);
     }
     drawHitboxes(ctx) {
       ctx.save();
@@ -418,11 +558,13 @@ FF.Battle = (function () {
     }
     render(ctx) {
       const cam = this.cam;
+      // arena 3D de verdade (perspectiva) atrás de tudo
+      const gl3d = this.use3D() && FF.GL.drawArena(ctx, this.arena.items(), this.arena.view(cam), this.arena.proj(cam, cam.sx, cam.sy), this.arena.def.clear, this.time);
       ctx.save();
       ctx.translate(W / 2 + cam.sx, GY + cam.sy);
       ctx.scale(cam.zoom, cam.zoom);
       ctx.translate(-W / 2, -GY);
-      FF.Stage.drawBack(ctx, cam.x, this, this.time);
+      if (!gl3d) FF.Stage.drawBack(ctx, cam.x, this, this.time);
       // escurecimento durante especiais
       const darkA = this.freeze ? 0.62 : this.darkT > 0 ? Math.min(0.62, this.darkT / 30) : 0;
       if (darkA > 0) {
@@ -466,7 +608,7 @@ FF.Battle = (function () {
       ctx.save();
       const sp = sprites();
       for (const f of this.f) {
-        const img = f.tadalas > 0 ? sp.tadalas : f.sleeping > 0 ? sp.heal : f.fumada > 0 ? sp.smoke : sp[f.id];
+        const img = f.sleeping > 0 ? sp.heal : f.caged > 0 ? sp.smoke : sp[f.id];
         ctx.drawImage(img, 0, 0, 840, 590, f.x - 420, -570, 840, 590);
       }
       ctx.restore();
@@ -481,21 +623,22 @@ FF.Battle = (function () {
         FF.Anim.drawCladiio(ctx, s, this.time);
         ctx.restore();
       }
-      // quem ataca é desenhado na frente
-      const order = this.f.slice().sort((a, b) => (a.state === 'attack' || a.state === 'super' ? 1 : 0) - (b.state === 'attack' || b.state === 'super' ? 1 : 0));
+      // mais fundo primeiro; na mesma profundidade, quem ataca fica na frente
+      const order = this.f.slice().sort((a, b) => {
+        const dz = (b.z || 0) - (a.z || 0);
+        if (Math.abs(dz) > 20) return dz;
+        return (a.state === 'attack' || a.state === 'super' ? 1 : 0) - (b.state === 'attack' || b.state === 'super' ? 1 : 0);
+      });
       for (const f of order) this.drawAura(ctx, f);
       FF.GL.begin();
       for (const f of order) this.drawFighter(ctx, f);
+      for (const f of order) if (f.uber && f.uber.vitor && !f.uber.hide) this.drawFighter(ctx, f.uber.vitor);
       FF.GL.flush(ctx);
+      for (const f of order) if (f.uber && f.uber.car) this.drawCar(ctx, f.uber.car);
+      for (const f of order) if (f.caged > 0) this.drawCage(ctx, f);
       for (const f of order) if (f.whip) this.drawWhip(ctx, f);
       for (const f of order) if (f.tb) FF.Specials.drawTamboreu(ctx, f, this.time);
       for (const f of order) {
-        if (f.tadalas > 0) {
-          FF.text(ctx, (f.tadalas / 60).toFixed(1), f.x, f.y - f.def.height - 70, { size: 46, color: '#FFC531', lw: 8 });
-        }
-        if (f.fumada > 0) {
-          FF.text(ctx, `+10 ATQ  ${(f.fumada / 60).toFixed(1)}`, f.x, f.y - f.def.height - 70, { size: 34, color: '#FFC531', lw: 7 });
-        }
         if (f.sleeping > 0) {
           FF.text(ctx, `+${f.healed.toFixed(0)} HP`, f.x, f.y - 200, { size: 34, color: '#7CFF8A', lw: 7 });
         }
@@ -505,7 +648,7 @@ FF.Battle = (function () {
       this.fx.draw(ctx);
       if (this.training && this.trainingOpts.hitboxes) this.drawHitboxes(ctx);
       ctx.restore();
-      FF.Stage.drawFront(ctx, cam.x, this, this.time);
+      if (!gl3d) FF.Stage.drawFront(ctx, cam.x, this, this.time);
       ctx.restore();
       if (this.fx.flash > 0) {
         ctx.fillStyle = `rgba(255,255,255,${this.fx.flash * 0.05})`;
@@ -514,6 +657,10 @@ FF.Battle = (function () {
       // vinheta
       ctx.drawImage(sprites().vig, 0, 0);
       FF.UI.hud(ctx, this);
+      if (this.finisher) this.finisher.render(ctx);
+      else if (this.finishResult && this.rounds.phase === 'matchEnd' && this.finishResult.coins) {
+        FF.text(ctx, `+${this.finishResult.coins} Commits`, W / 2, 640, { size: 40, color: '#FFC531', lw: 8 });
+      }
     }
   }
 

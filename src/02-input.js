@@ -5,7 +5,7 @@
 FF.Input = (function () {
   const BUTTONS = ['lp', 'mp', 'hp', 'lk', 'mk', 'hk'];
   // teclas dedicadas: agarrão, especial secundário, definitivo e os 4 especiais (sem combinação)
-  const EXTRA = ['grab', 'sec', 'sup', 'sp1', 'sp2', 'sp3', 'sp4'];
+  const EXTRA = ['grab', 'sec', 'sup', 'sp1', 'sp2', 'sp3', 'sp4', 'stIn', 'stOut'];
   const ACTIONS = ['left', 'right', 'up', 'down'].concat(BUTTONS, EXTRA);
   const keys = new Set();
   const menuQueue = [];
@@ -23,6 +23,7 @@ FF.Input = (function () {
         lp: ['KeyU'], mp: ['KeyI'], hp: ['KeyO'], lk: ['KeyJ'], mk: ['KeyK'], hk: ['KeyL'],
         grab: ['KeyH'], sec: ['KeyY'], sup: ['Space'],
         sp1: ['KeyQ'], sp2: ['KeyE'], sp3: ['KeyR'], sp4: ['KeyF'],
+        stIn: ['KeyZ'], stOut: ['KeyX'],
       },
       p2: {
         left: ['ArrowLeft'], right: ['ArrowRight'], up: ['ArrowUp'], down: ['ArrowDown'],
@@ -30,6 +31,7 @@ FF.Input = (function () {
         lk: ['Numpad1', 'Delete'], mk: ['Numpad2', 'End'], hk: ['Numpad3', 'PageDown'],
         grab: ['Numpad7'], sec: ['Numpad8'], sup: ['Numpad9'],
         sp1: ['Numpad0'], sp2: ['NumpadDecimal'], sp3: ['NumpadAdd'], sp4: ['NumpadSubtract'],
+        stIn: ['NumpadDivide'], stOut: ['NumpadMultiply'],
       },
     };
   };
@@ -42,7 +44,7 @@ FF.Input = (function () {
       .replace('Arrow', '')
       .replace('Numpad', 'Num ')
       .replace('Left', '←').replace('Right', '→').replace('Up', '↑').replace('Down', '↓')
-      .replace('Page↑', 'PgUp').replace('Page↓', 'PgDn').replace('Space', 'Espaço').replace('Decimal', ',').replace('Add', '+').replace('Subtract', '−');
+      .replace('Page↑', 'PgUp').replace('Page↓', 'PgDn').replace('Space', 'Espaço').replace('Decimal', ',').replace('Add', '+').replace('Subtract', '−').replace('Divide', '/').replace('Multiply', '*');
   };
 
   const PREVENT = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab', 'F1', 'F2', 'F3', 'F4', 'Backspace']);
@@ -130,6 +132,12 @@ FF.Input = (function () {
     r.sec = b(10); // L3 = especial secundário
     r.sp1 = b(11); // R3 = especial 1
     if (isPS(gp) && gp.buttons.length > 17) r.sp2 = b(17); // touchpad do PS4/PS5 = especial 2
+    // analógico direito: ↑/↓ = passo lateral, ←/→ = especiais 3 e 4
+    const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
+    r.stIn = ry < -0.6;
+    r.stOut = ry > 0.6;
+    r.sp3 = Math.abs(rx) > 0.6 && Math.abs(ry) < 0.4 && rx < 0;
+    r.sp4 = Math.abs(rx) > 0.6 && Math.abs(ry) < 0.4 && rx > 0;
     return r;
   }
   I.padState = function (index) {

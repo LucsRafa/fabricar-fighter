@@ -26,7 +26,7 @@ FF.Stage = (function () {
     'const deploy = async () => {', '  await git.push("main");', '  if (bug) return hotfix();', '};',
     'SELECT * FROM navios;', 'function cladiio(prompt) {', '  return executa(prompt);', '}',
     'docker compose up -d', 'npm run build', '// TODO: refatorar', 'php artisan migrate',
-    'if (marcelao.tadalas) {', '  throw new Error("IMUNE");', '}', 'while (true) coffee++;',
+    'if (marcelao.uber) {', '  vitor.dirige(4);', '}', 'while (true) coffee++;',
   ];
 
   function radialSprite(w, h, stops) {

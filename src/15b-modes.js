@@ -77,6 +77,7 @@ FF.Modes = (function () {
     marcus: 'Ficha de RH · Marcus. Vai de cadeira de escritório até a copa rolando. Recorde: 4,2 segundos.',
     tom: 'Ficha de RH · Tom. O chicote é metafórico. O prazo, infelizmente, não.',
     rodolfo: 'Ficha de RH · Rodolfo. Defende que tamboréu é reunião de alinhamento ao ar livre.',
+    ed: 'Ficha de RH · Ed "Biscoito". Abre chamado no GLPI entre uma bolacha e outra. O estoque de Oreo da copa tem SLA próprio.',
   };
   function vaultItems() {
     const items = [];
@@ -170,6 +171,7 @@ FF.Modes = (function () {
     marcus: 'O Marcus atropelou o bug com a cadeira e seguiu rolando até a copa. O corredor foi renomeado em sua homenagem: Via Expressa Marcus.',
     tom: 'O Tom cumpriu o prazo, desligou o bug e marcou uma retrospectiva para discutir por que o bug existia. A reunião ainda está acontecendo.',
     rodolfo: 'O Rodolfo sacou o bug para fora do servidor. A diretoria aprovou o tamboréu como reunião oficial de sexta-feira.',
+    ed: 'O Ed abriu um chamado contra o Bug de Produção, comeu uma Oreo e deixou o robô do GLPI resolver. O chamado foi fechado em tempo recorde. O biscoito, nem tanto.',
   };
   function towerLadder(p1) {
     const others = CH().list.filter((id) => id !== p1);

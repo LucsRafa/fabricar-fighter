@@ -56,17 +56,55 @@ FF.GL = (function () {
 
   // ---------------- shaders ----------------
   const VS = `
-attribute vec3 aPos; attribute vec3 aNor;
+attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol; attribute float aBone;
 uniform mat4 uM; uniform mat4 uP; uniform mat3 uN;
-varying vec3 vN;
-void main(){ vN = normalize(uN * aNor); gl_Position = uP * (uM * vec4(aPos, 1.0)); }`;
+// skins 3D: cada vértice segue um osso (14 no máximo)
+uniform float uSkin; uniform mat4 uB[14]; uniform mat3 uBN[14];
+varying vec3 vN; varying vec3 vC;
+void main(){
+  vec4 p = vec4(aPos, 1.0); vec3 n = aNor;
+  if (uSkin > 0.5) { int b = int(aBone + 0.5); p = uB[b] * p; n = uBN[b] * n; }
+  vC = aCol;
+  vN = normalize(uN * n); gl_Position = uP * (uM * p);
+}`;
   const FS = `
 precision mediump float;
-varying vec3 vN;
+varying vec3 vN; varying vec3 vC;
 uniform vec4 uColor; uniform vec3 uKey; uniform vec3 uKeyCol; uniform vec3 uFill; uniform vec3 uRim;
-uniform float uShine; uniform float uEmit;
+uniform float uShine; uniform float uEmit; uniform float uMode;
+// lutadores (uMode = 1): luz de três pontos estilo cinema de jogo de luta
+vec3 fighter(vec3 N, vec3 base){
+  vec3 V = vec3(0.0, 0.0, 1.0);
+  float nk = dot(N, uKey);
+  // difusa com terminador suave (pele e tecido não ficam chapados)
+  float dif = smoothstep(-0.35, 1.0, nk);
+  // ambiente hemisférico: céu frio em cima, chão quente e escuro embaixo (oclusão falsa)
+  float up = N.y * 0.5 + 0.5;
+  vec3 amb = mix(vec3(0.16, 0.11, 0.12), vec3(0.36, 0.37, 0.46), up);
+  float nv = max(dot(N, V), 0.0);
+  // especular Blinn-Phong com Fresnel de Schlick
+  vec3 H = normalize(uKey + V);
+  float F = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
+  float spec = uShine > 1.0 ? pow(max(dot(N, H), 0.0), uShine) * (0.32 + F) * smoothstep(0.0, 0.1, nk) : 0.0;
+  // dois contornos de luz: fogo atrás à direita, luz fria atrás à esquerda
+  float edge = pow(1.0 - nv, 2.2);
+  float warm = edge * smoothstep(-0.1, 0.7, dot(N.xy, normalize(vec2(0.8, 0.45))));
+  float cool = edge * smoothstep(-0.1, 0.7, dot(N.xy, normalize(vec2(-0.85, 0.3))));
+  float fill = max(dot(N, uFill), 0.0) * 0.18;
+  vec3 c = base * (amb + 0.95 * dif * uKeyCol + fill) + spec * uKeyCol + warm * uRim * 0.9 + cool * vec3(0.30, 0.46, 0.85) * 0.55;
+  // tonemap suave + um pouco mais de saturação
+  c = c / (1.0 + c * 0.22) * 1.16;
+  float l = dot(c, vec3(0.299, 0.587, 0.114));
+  return mix(vec3(l), c, 1.12);
+}
 void main(){
   vec3 N = normalize(vN);
+  if (uMode > 0.5) {
+    vec3 bc = uColor.rgb * vC;
+    vec3 cf = mix(fighter(N, bc), bc, uEmit);
+    gl_FragColor = vec4(cf, uColor.a);
+    return;
+  }
   vec3 V = vec3(0.0, 0.0, 1.0);
   float nk = dot(N, uKey);
   float wrap = max((nk + 0.3) / 1.3, 0.0);
@@ -75,7 +113,7 @@ void main(){
   float spec = uShine > 1.0 ? pow(max(dot(N, H), 0.0), uShine) * 0.45 * band : 0.0;
   float rim = pow(1.0 - max(dot(N, V), 0.0), 2.6);
   float fill = max(dot(N, uFill), 0.0) * 0.28;
-  vec3 base = uColor.rgb;
+  vec3 base = uColor.rgb * vC;
   vec3 c = base * (0.30 + 0.82 * wrap * uKeyCol + fill) + spec * uKeyCol + rim * uRim * 0.65;
   c = mix(c, base, uEmit);
   gl_FragColor = vec4(c, uColor.a);
@@ -87,6 +125,41 @@ void main(){
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
     return s;
+  }
+
+  // malhas comuns: cor branca constante e sem osso (a cor vem do uniform)
+  function plainAttribs() {
+    if (L.aCol >= 0) {
+      gl.disableVertexAttribArray(L.aCol);
+      gl.vertexAttrib3f(L.aCol, 1, 1, 1);
+    }
+    if (L.aBone >= 0) {
+      gl.disableVertexAttribArray(L.aBone);
+      gl.vertexAttrib1f(L.aBone, 0);
+    }
+    gl.uniform1f(L.uSkin, 0);
+  }
+  // malha de uma skin 3D (posição, normal, cor e osso por vértice), enviada uma vez
+  function skinMesh(sk) {
+    if (sk.gl) return sk.gl;
+    const data = new Float32Array(sk.nv * 10);
+    for (let i = 0; i < sk.nv; i++) {
+      data.set(sk.pos.subarray(i * 3, i * 3 + 3), i * 10);
+      data.set(sk.nor.subarray(i * 3, i * 3 + 3), i * 10 + 3);
+      data.set(sk.col.subarray(i * 3, i * 3 + 3), i * 10 + 6);
+      data[i * 10 + 9] = sk.bone[i];
+    }
+    const vbo = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    const ibo = gl.createBuffer();
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+    const big = sk.nv > 65535;
+    const ext = big ? gl.getExtension('OES_element_index_uint') : null;
+    if (big && !ext) throw new Error('skin grande demais para esta placa');
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, big ? sk.idx : Uint16Array.from(sk.idx), gl.STATIC_DRAW);
+    sk.gl = { vbo, ibo, n: sk.idx.length, skin: true, type: big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT };
+    return sk.gl;
   }
 
   // ---------------- malhas ----------------
@@ -202,6 +275,14 @@ void main(){
     if (G.ok) return true;
     try {
       canvas = document.createElement('canvas');
+      if (canvas.addEventListener) {
+        canvas.addEventListener('webglcontextlost', (ev) => {
+          ev.preventDefault();
+          G.ok = false;
+          FF.force2D = true;
+          if (FF.notify) FF.notify('A placa de vídeo reiniciou o 3D: trocado para 2D nesta sessão.', 6000);
+        });
+      }
       canvas.width = 256;
       canvas.height = 256;
       gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: true, depth: true });
@@ -209,12 +290,17 @@ void main(){
       prog = gl.createProgram();
       gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
       gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
+      gl.bindAttribLocation(prog, 0, 'aPos'); // atributo 0 sempre ligado
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
       gl.useProgram(prog);
-      ['uM', 'uP', 'uN', 'uColor', 'uKey', 'uKeyCol', 'uFill', 'uRim', 'uShine', 'uEmit'].forEach((n) => (L[n] = gl.getUniformLocation(prog, n)));
+      ['uM', 'uP', 'uN', 'uColor', 'uKey', 'uKeyCol', 'uFill', 'uRim', 'uShine', 'uEmit', 'uMode'].forEach((n) => (L[n] = gl.getUniformLocation(prog, n)));
       L.aPos = gl.getAttribLocation(prog, 'aPos');
       L.aNor = gl.getAttribLocation(prog, 'aNor');
+      L.aCol = gl.getAttribLocation(prog, 'aCol');
+      L.aBone = gl.getAttribLocation(prog, 'aBone');
+      ['uSkin', 'uB', 'uBN'].forEach((n) => (L[n] = gl.getUniformLocation(prog, n)));
+      plainAttribs();
       meshes.sphere = sphere(12, 18);
       meshes.half = sphere(8, 18, Math.PI / 2);
       meshes.box = box();
@@ -244,10 +330,83 @@ void main(){
 
   // ---------------- montagem do boneco ----------------
   // retorna lista de peças {mesh, m (matriz no espaço do ator), col, a, shine}
+  // rotação mínima que leva a direção u até v (matriz 4x4 coluna-maior)
+  function rotTo(u, v) {
+    const c = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    if (c < -0.9999) return M.Rz(Math.PI);
+    const x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0];
+    const k = 1 / (1 + c);
+    return new Float32Array([
+      1 - (y * y + z * z) * k, z + x * y * k, -y + x * z * k, 0,
+      -z + x * y * k, 1 - (x * x + z * z) * k, x + y * z * k, 0,
+      y + x * z * k, -x + y * z * k, 1 - (x * x + y * y) * k, 0,
+      0, 0, 0, 1,
+    ]);
+  }
+  const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const unit3 = (a) => {
+    const l = Math.hypot(a[0], a[1], a[2]) || 1;
+    return [a[0] / l, a[1] / l, a[2] / l];
+  };
+  // osso: leva o trecho a0→b0 do modelo (em repouso) até a1→b1 do esqueleto atual
+  function boneMat(a0, b0, a1, b1, s, stretch) {
+    const d0 = unit3(sub3(b0, a0)), d1 = unit3(sub3(b1, a1));
+    const L0 = Math.hypot(...sub3(b0, a0)) * s, L1 = Math.hypot(...sub3(b1, a1));
+    const k = stretch ? Math.max(0.5, Math.min(2.6, L1 / (L0 || 1))) : 1;
+    // estica só ao longo do osso: I + (k-1)·d·dᵀ
+    const q = k - 1;
+    const Ax = new Float32Array([
+      1 + q * d0[0] * d0[0], q * d0[1] * d0[0], q * d0[2] * d0[0], 0,
+      q * d0[0] * d0[1], 1 + q * d0[1] * d0[1], q * d0[2] * d0[1], 0,
+      q * d0[0] * d0[2], q * d0[1] * d0[2], 1 + q * d0[2] * d0[2], 0,
+      0, 0, 0, 1,
+    ]);
+    return M.mul(M.mul(M.mul(M.T(a1[0], a1[1], a1[2]), rotTo(d0, d1)), Ax), M.mul(M.S(s, s, s), M.T(-a0[0], -a0[1], -a0[2])));
+  }
+  function buildSkinned(sk, f, J, P3, dm, A, ground) {
+    const R = sk.J;
+    // tronco do modelo = tronco do boneco; cabeça e grossura vêm do modelo,
+    // mas a cabeça não passa de ~15% acima da altura original do personagem
+    const sTorso = dm.torso / (sk.torsoLen || 1);
+    const sHead = (dm.neck + dm.head * 2) / Math.max(0.1, sk.headTop - R.neck[1]);
+    const s = Math.min(sTorso, sHead * 1.15);
+    const at = (q, rest) => P3(q, rest[2] * s); // juntas dos membros mantêm a largura do próprio modelo
+    const hip3 = P3(J.hip, 0), neck3 = P3(J.neck, 0), head3 = P3(J.head, 0);
+    const mats = {};
+    mats.torso = boneMat(R.pelvis, R.neck, hip3, neck3, s, true);
+    mats.head = boneMat(R.neck, R.head, neck3, head3, s, false);
+    const side = (k, sh, el, hd, hp, kn, ft, ang) => {
+      mats['up' + k] = boneMat(R['sh' + k], R['el' + k], at(sh, R['sh' + k]), at(el, R['el' + k]), s, true);
+      mats['lo' + k] = boneMat(R['el' + k], R['wr' + k], at(el, R['el' + k]), at(hd, R['wr' + k]), s, true);
+      const w1 = at(hd, R['wr' + k]), e1 = at(el, R['el' + k]);
+      const w0 = R['wr' + k], e0 = R['el' + k];
+      // pulso do modelo -> ponta do antebraço atual, na direção do antebraço, sem esticar
+      mats['hd' + k] = boneMat(w0, [2 * w0[0] - e0[0], 2 * w0[1] - e0[1], 2 * w0[2] - e0[2]], w1, [2 * w1[0] - e1[0], 2 * w1[1] - e1[1], 2 * w1[2] - e1[2]], s, false);
+      mats['th' + k] = boneMat(R['hp' + k], R['kn' + k], at(hp, R['hp' + k]), at(kn, R['kn' + k]), s, true);
+      mats['sh' + k] = boneMat(R['kn' + k], R['an' + k], at(kn, R['kn' + k]), at(ft, R['an' + k]), s, true);
+      // pé: aponta para onde o pé do esqueleto aponta
+      const fa = ((ang + 90) * Math.PI) / 180;
+      const a1 = at(ft, R['an' + k]);
+      const an = R['an' + k];
+      mats['ft' + k] = boneMat(an, [an[0] + 0.3, an[1], an[2]], a1, [a1[0] + Math.sin(fa), a1[1] - Math.cos(fa), a1[2]], s, false);
+    };
+    side('F', J.sf, J.fe, J.fh, J.hf, J.fk, J.ff, J.ang.ff);
+    side('B', J.sb, J.be, J.bh, J.hb, J.bk, J.bf, J.ang.bf);
+    const nb = FF.Skins.BONES.length;
+    const bones = new Float32Array(16 * nb), bonesN = new Float32Array(9 * nb);
+    FF.Skins.BONES.forEach((b, i) => {
+      bones.set(mats[b], i * 16);
+      bonesN.set(M.nrm(mats[b]), i * 9);
+    });
+    const mesh = skinMesh(sk);
+    const item = { mesh, m: M.mul(A, M.id()), col: [1, 1, 1], a: 1, shine: 14, emit: 0, bones, bonesN };
+    return { item, chest: [(hip3[0] + neck3[0]) / 2, (hip3[1] + neck3[1]) / 2, 0] };
+  }
+
   function buildActor(f, p, opts) {
     const def = FF.Chars[f.id];
     const dm = def.dims;
-    const c = Object.assign({}, def.colors, f.altColor ? def.alt : {});
+    const c = Object.assign({}, def.colors, f.altColor ? def.alt : {}, f.colors || {});
     if (f.pump > 0) {
       c.skin = FF.Anim.mixHex(c.skin, '#E0604A', f.pump * 0.45);
       c.skinShade = FF.Anim.mixHex(c.skinShade, '#A8352A', f.pump * 0.45);
@@ -279,7 +438,54 @@ void main(){
       put(cyl(rTop / rBot), M.mul(M.mul(M.T(mid[0], mid[1], mid[2]), M.Rz(ang)), M.S(rBot, len, rBot * depth)), col, o);
       return { ang, len, mid };
     };
+    // membro afunilado (coxa grossa → joelho, antebraço → pulso) com juntas redondas
+    const limb = (a, b, rA, rB, col, o, zs) => {
+      const z = zs || 1;
+      const t = tapered(a, b, rA, rB, z, col, o);
+      ell(a, rA, rA, rA * z, col, o);
+      ell(b, rB, rB, rB * z, col, o);
+      return t;
+    };
+    const lerp3 = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+    // anel em volta de um segmento (barra da calça, punho da manga)
+    const cuff = (p, ang, r, col, o) => put(meshes.torus, M.mul(M.mul(M.T(p[0], p[1], p[2]), M.Rz(ang)), M.mul(M.Rx(Math.PI / 2), M.S(r, r, r))), col, o);
 
+    const props = (zA) => {
+      // objetos de cena
+      if (FF.Anim.hasOreo(f)) {
+        // Oreo: duas bolachas escuras + recheio branco, virada para a câmera
+        const v = P3({ x: J.fh.x + 6, y: J.fh.y - 10 }, zA + 6);
+        const O = M.mul(M.T(v[0], v[1], v[2]), M.mul(M.Rx(1.25), M.Rz(0.3)));
+        put(meshes.cyl, M.mul(O, M.mul(M.T(0, -3.2, 0), M.S(15, 3.4, 15))), '#231816', { shine: 30 });
+        put(meshes.cyl, M.mul(O, M.S(13.5, 3, 13.5)), '#F3EFE6', { shine: 20 });
+        put(meshes.cyl, M.mul(O, M.mul(M.T(0, 3.2, 0), M.S(15, 3.4, 15))), '#231816', { shine: 30 });
+      }
+      if (FF.Anim.hasRacket(f)) {
+        // raquete de tamboréu: aro grosso de madeira + face lisa, virada para o rival
+        const rp = FF.Anim.racketPos(J);
+        const v = P3(rp, zA);
+        const R0 = M.mul(M.T(v[0], v[1], v[2]), M.mul(M.Rz(-rp.ang), M.Ry(0.95)));
+        put(meshes.torus, M.mul(R0, M.S(46, 46, 64)), '#B8541F', { shine: 60 });
+        put(meshes.ring, M.mul(R0, M.S(38, 38, 38)), '#8A3C14', { shine: 40 });
+        put(meshes.sphere, M.mul(R0, M.S(41, 41, 3)), '#E9B98C', { shine: 30 });
+      }
+      if (f.prop === 'phone') {
+        // celular na mão da frente, tela virada para o rosto
+        const v = P3({ x: J.fh.x + 16, y: J.fh.y - 22 }, zA + 14);
+        const R0 = M.mul(M.T(v[0], v[1], v[2]), M.Rz(-0.2));
+        put(meshes.box, M.mul(R0, M.S(10, 50, 28)), '#15151C', { shine: 80 });
+        put(meshes.box, M.mul(R0, M.mul(M.T(-6, 1, 0), M.S(2, 42, 22))), '#7FE0FF', { emit: 1 });
+      } else if (f.prop === 'laptop') {
+        const m = { x: (J.fh.x + J.bh.x) / 2 + 12, y: (J.fh.y + J.bh.y) / 2 + 4 };
+        const v = P3(m, 0);
+        put(meshes.box, M.mul(M.T(v[0], v[1], v[2]), M.S(90, 8, 60)), '#2A2F45', { shine: 60 });
+        put(meshes.box, M.mul(M.mul(M.T(v[0] - 20, v[1] + 30, v[2]), M.Rz(-0.35)), M.S(6, 62, 60)), '#4DF3E8', { emit: 0.8 });
+      } else if (f.prop === 'box') {
+        const v = P3({ x: J.fh.x + 6, y: J.fh.y - 16 }, zA);
+        put(meshes.box, M.mul(M.T(v[0], v[1], v[2]), M.S(56, 38, 26)), '#F3F6FF', { shine: 20 });
+        put(meshes.box, M.mul(M.T(v[0], v[1] + 14, v[2]), M.S(58, 12, 28)), '#E8323C', { shine: 20 });
+      }
+    };
     // ---- Marcus enrolado como bola ----
     if (f.ballR > 24) {
       const R = f.ballR;
@@ -294,6 +500,21 @@ void main(){
       return { items, J: Object.assign(J, { ground: 0, head: { x: 0, y: -2 * R } }), ground: 0, ball: true };
     }
 
+    // ---- skin 3D (.glb) presa ao esqueleto ----
+    const sk = c.model3d && FF.Skins ? FF.Skins.get(c.model3d) : null;
+    if (sk) {
+      try {
+        const out = buildSkinned(sk, f, J, P3, dm, A, ground);
+        items.push(out.item);
+        props(dm.chest * 0.32);
+        return { items, J: Object.assign(J, { ground }), ground, chest: out.chest, chestR: dm.chest / 2, tDepth: 0.62, badge: null, skinned: true };
+      } catch (err) {
+        if (!sk.warned) console.warn('skin 3D falhou, usando o modelo padrão', err);
+        sk.warned = true;
+        items.length = 0;
+      }
+    }
+
     const r = dm.head;
     const [uw, fw, tw, sw] = dm.limbW;
     const isM = def.build === 'muscle';
@@ -306,9 +527,12 @@ void main(){
     const foreBack = isM || def.sleeves !== 'long' ? c.skinShade : c.shade;
 
     // pernas
-    const leg = (h, k, ft, ang, z, colP) => {
-      capsule(P3(h, z), P3(k, z), tw / 2, colP, { shine: 6 });
-      capsule(P3(k, z), P3(ft, z), sw / 2, colP, { shine: 6 });
+    const leg = (h, k, ft, ang, z, colP, hemCol) => {
+      const H3 = P3(h, z), K3 = P3(k, z), F3 = P3(ft, z);
+      limb(H3, K3, (tw / 2) * 1.08, (sw / 2) * 0.96, colP, { shine: 6 });
+      const sh = limb(K3, F3, (sw / 2) * 0.96, (sw / 2) * 0.74, colP, { shine: 6 });
+      // barra da calça sobre o tênis
+      cuff(lerp3(K3, F3, 0.9), sh.ang, (sw / 2) * 0.86, hemCol, { shine: 4 });
       // tênis orientado pelo pé
       const fa = ((ang + 90) * Math.PI) / 180;
       const len = isM ? 50 : 42;
@@ -317,19 +541,32 @@ void main(){
       const base = M.mul(M.T(f3[0] + dx3 * len * 0.3, f3[1] + dy3 * len * 0.3, z), M.Rz(Math.atan2(dy3, dx3)));
       put(meshes.box, M.mul(base, M.S(len, sw * 0.62, sw * 0.95)), c.shoe, { shine: 30 });
       put(meshes.box, M.mul(M.mul(base, M.T(0, -sw * 0.32, 0)), M.S(len * 1.04, 5, sw)), c.shoeAccent, { shine: 4 });
+      // bico arredondado, calcanhar e cadarço
+      put(meshes.sphere, M.mul(M.mul(base, M.T(len * 0.48, -sw * 0.04, 0)), M.S(len * 0.24, sw * 0.33, sw * 0.5)), c.shoe, { shine: 30 });
+      put(meshes.sphere, M.mul(M.mul(base, M.T(-len * 0.46, 0, 0)), M.S(len * 0.14, sw * 0.32, sw * 0.47)), c.shoe, { shine: 30 });
+      put(meshes.box, M.mul(M.mul(base, M.T(len * 0.06, sw * 0.31, 0)), M.S(len * 0.46, 3, sw * 0.42)), '#F3F6FF', { shine: 8 });
     };
-    leg(J.hb, J.bk, J.bf, J.ang.bf, -zL, c.pantsShade);
+    leg(J.hb, J.bk, J.bf, J.ang.bf, -zL, c.pantsShade, FF.Anim.mixHex(c.pantsShade, '#000000', 0.25));
     // braço de trás
-    const arm = (s, e, h, z, upCol, foreCol, handCol) => {
-      capsule(P3(s, z), P3(e, z), (uw / 2) * (isM ? pump : 1), upCol, { shine: isM ? 26 : 8 });
-      capsule(P3(e, z), P3(h, z), (fw / 2) * (isM ? pump : 1), foreCol, { shine: isM ? 26 : 8 });
+    const arm = (s, e, h, z, upCol, foreCol, handCol, cuffCol) => {
+      const k = isM ? pump : 1;
+      const S3 = P3(s, z), E3 = P3(e, z), H3 = P3(h, z);
+      const ru = (uw / 2) * k, rf = (fw / 2) * k;
+      const up = limb(S3, E3, ru * 1.06, rf * 1.04, upCol, { shine: isM ? 26 : 8 });
+      const fo = limb(E3, H3, rf * 1.04, rf * 0.76, foreCol, { shine: isM ? 26 : 8 });
       if (isM) {
-        const w = { x: e.x + (h.x - e.x) * 0.78, y: e.y + (h.y - e.y) * 0.78 };
-        capsule(P3(w, z), P3(h, z), (fw / 2) * pump * 1.08, c.accent, { shine: 40 });
-      }
-      ell(P3(h, z), fw * 0.66 * (isM ? pump : 1), fw * 0.62 * (isM ? pump : 1), fw * 0.6, handCol, { shine: 20 });
+        // munhequeira
+        tapered(lerp3(E3, H3, 0.74), H3, rf * 0.98, rf * 0.9, 1, c.accent, { shine: 40 });
+      } else if (def.sleeves === 'long') cuff(lerp3(E3, H3, 0.84), fo.ang, rf * 0.86, cuffCol, { shine: 6 });
+      else cuff(lerp3(S3, E3, 0.72), up.ang, ru * 1.08, cuffCol, { shine: 6 });
+      // punho fechado: palma, nós dos dedos e polegar, alinhados ao antebraço
+      const FM = M.mul(M.T(H3[0] + Math.cos(fo.ang + Math.PI / 2) * rf * 0.55, H3[1] + Math.sin(fo.ang + Math.PI / 2) * rf * 0.55, H3[2]), M.Rz(fo.ang));
+      const side = z >= 0 ? 1 : -1;
+      put(meshes.sphere, M.mul(FM, M.S(rf * 1.02, rf * 1.12, rf * 0.96)), handCol, { shine: 20 });
+      put(meshes.sphere, M.mul(FM, M.mul(M.T(0, rf * 0.72, 0), M.S(rf * 0.98, rf * 0.5, rf * 0.92))), handCol, { shine: 28 });
+      put(meshes.sphere, M.mul(FM, M.mul(M.T(rf * 0.5, rf * 0.15, side * rf * 0.62), M.S(rf * 0.32, rf * 0.46, rf * 0.32))), handCol, { shine: 20 });
     };
-    arm(J.sb, J.be, J.bh, -zA, sleeveUpperBack, foreBack, c.skinShade);
+    arm(J.sb, J.be, J.bh, -zA, sleeveUpperBack, foreBack, c.skinShade, FF.Anim.mixHex(c.shade, '#000000', 0.25));
     // quadril
     ell(P3(J.hip, 0), dm.hipW * 0.62 + tw * 0.2, tw * 0.55, dm.hipW * 0.5 + tw * 0.3, c.pants, { shine: 6 });
     // tronco
@@ -352,6 +589,17 @@ void main(){
       tapered(b0, b1, (dm.waist / 2) * 1.08, (dm.waist / 2) * 1.08, tDepth * 1.06, '#6B4226', { shine: 10 });
       ell(along(0.08, dm.waist / 2 * 1.05), 8, 8, 6, c.accent, { shine: 60 });
     }
+    if (!isM) {
+      // barra da camisa (faixa mais escura sobre o cós)
+      tapered(along(0.0), along(0.09), (dm.waist / 2) * 1.07, (dm.waist / 2) * 1.07, tDepth * 1.07, c.shade, { shine: 6 });
+    } else {
+      // peitoral e trapézio aparecendo acima da regata
+      for (const zz of [1, -1]) {
+        const pc = along(0.8, chestR * 0.42);
+        ell([pc[0], pc[1], zz * chestR * tDepth * 0.42], chestR * 0.52, chestR * 0.36, chestR * tDepth * 0.5, c.skin, { shine: 30 });
+      }
+      ell(along(0.97, -chestR * 0.1), chestR * 0.7, chestR * 0.3, chestR * tDepth * 0.9, c.skin, { shine: 26 });
+    }
     // ombros arredondados no topo do tronco (tira a cara de "caixa")
     ell(along(0.93), chestR * 1.02, Math.max(20, chestR * 0.42), chestR * tDepth * 1.0, isM ? c.skin : c.main, { shine: isM ? 26 : 8 });
     ell(along(0.04), (dm.waist / 2) * 1.0, 16, (dm.waist / 2) * tDepth, isM ? c.skin : c.main, { shine: 8 });
@@ -367,6 +615,10 @@ void main(){
       // capuz e fone dourado no pescoço
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0] - 10, neck3[1] - 6, -6), M.Rx(Math.PI / 2)), M.S(24, 24, 40)), c.shade, { shine: 6 });
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0] + 2, neck3[1] - 4, 0), M.Rx(Math.PI / 2 + 0.3)), M.S(16, 16, 16)), c.accent, { shine: 70 });
+    }
+    if (f.id === 'jailson' || f.id === 'thiago' || f.id === 'rodolfo' || f.id === 'marcus') {
+      // gola careca da camiseta
+      put(meshes.torus, M.mul(M.mul(M.T(neck3[0], neck3[1] - 2, 0), M.Rx(Math.PI / 2 + 0.2)), M.S(neckR + 5, neckR + 5, (neckR + 5) * 1.3)), c.shade, { shine: 6 });
     }
     if (f.id === 'tom' || f.id === 'ed') {
       // gola da camisa social + botões
@@ -384,7 +636,7 @@ void main(){
       capsule([neck3[0] + 6, neck3[1] - 4, chestR * tDepth * 0.4], [bp[0] + chestR * 0.72, bp[1] + 12, chestR * tDepth * 0.5], 2, '#E8323C');
     }
     // perna da frente
-    leg(J.hf, J.fk, J.ff, J.ang.ff, zL, c.pants);
+    leg(J.hf, J.fk, J.ff, J.ang.ff, zL, c.pants, c.pantsShade);
 
     // ---- cabeça ----
     const hang = (J.ang.sp - (J.ang.head || 0) * 0.5 - 180) * (Math.PI / 180);
@@ -400,7 +652,10 @@ void main(){
     const earS = f.id === 'jailson' ? 0.3 : 0.22;
     hell([-0.08, 0.02, 0.9], earS * 0.6, earS, earS * 0.5, c.skinShade);
     hell([-0.08, 0.02, -0.9], earS * 0.6, earS, earS * 0.5, c.skinShade);
-    // nariz
+    // queixo e maxilar (o rosto deixa de ser uma bola)
+    if (f.id !== 'marcelao') hell([0.4, -0.52, 0], 0.56, 0.4, 0.74, c.skin, { shine: 18 });
+    // nariz: ponte + ponta
+    hell([0.9, 0.0, 0], 0.1, 0.22, 0.1, c.skin, { shine: 22 });
     hell([0.95, -0.08, 0], 0.18, 0.2, 0.16, c.skinShade, { shine: 20 });
     // olhos
     const face = f.face || 'normal';
@@ -411,11 +666,18 @@ void main(){
         hell([0.8, 0.12, z], 0.1, face === 'shock' ? 0.15 : 0.12, 0.13, '#F7F7FB', { shine: 60 });
         if (def.eyeColor) hell([0.86, 0.12, z * 1.01], 0.06, 0.08, 0.085, def.eyeColor, { shine: 80 });
         hell([0.88, 0.12, z * 1.02], def.eyeColor ? 0.04 : 0.055, def.eyeColor ? 0.045 : 0.07, def.eyeColor ? 0.045 : 0.07, '#1A1033', { shine: 80 });
+        hell([0.93, 0.16, z * 1.0 + 0.02], 0.02, 0.022, 0.022, '#FFFFFF', { emit: 1 });
+        // pálpebra superior: dá expressão (franze na raiva, abre no susto)
+        const lid = face === 'shout' || face === 'smug' ? 0.32 * (z > 0 ? 1 : -1) : 0;
+        if (face !== 'shock') hbox([0.84, 0.235, z], 0.08, 0.05, 0.3, c.skinShade, null, M.Rx(lid));
       }
     }
     // boca
     if (face === 'shout' || face === 'hurt' || face === 'yawn' || face === 'shock') hell([0.84, -0.5, 0], 0.1, face === 'yawn' ? 0.2 : 0.13, 0.2, '#5A1020');
-    else hbox([0.88, -0.5, 0], 0.04, 0.04, 0.34, '#3A1A1A');
+    else {
+      hbox([0.88, -0.5, 0], 0.04, 0.04, 0.34, '#3A1A1A');
+      hell([0.86, -0.6, 0], 0.07, 0.05, 0.22, c.skinShade, { shine: 30 });
+    }
     // sobrancelhas
     const browCol = f.id === 'thiago' ? '#F3F6FF' : c.hair;
     const browH = f.id === 'marcelao' ? 0.1 : 0.06;
@@ -439,7 +701,7 @@ void main(){
     } else if (f.id === 'thiago') {
       // barba de fumaça (esferas translúcidas que se movem)
       const t = f.frameCount || 0;
-      const strong = f.fumada > 0 || (f.state === 'super' && def.super === 'fumada');
+      const strong = f.state === 'super' && def.super === 'fumada';
       const n = strong ? 16 : 11;
       for (let i = 0; i < n; i++) {
         const k = i / (n - 1);
@@ -495,39 +757,18 @@ void main(){
       for (const z of [0.38, -0.38]) hput(meshes.ring, M.mul(M.T(...hp(0.97, 0.12, z)), M.mul(M.Ry(Math.PI / 2), M.S(0.24 * r, 0.24 * r, 0.24 * r))), '#15151C', { shine: 80 });
       hbox([0.99, 0.14, 0], 0.04, 0.04, 0.3, '#15151C');
       for (const z of [0.62, -0.62]) hbox([0.45, 0.16, z * 1.05], 0.9, 0.04, 0.04, '#15151C');
+    } else if (f.id === 'vitor') {
+      // cabelo do Jailson (laterais e nuca baixinhos), com um pouco mais em cima
+      hell([-0.42, -0.05, 0], 0.62, 0.55, 0.98, c.hair, { shine: 20 });
+      hell([0.7, -0.84, 0], 0.22, 0.24, 0.26, c.hair, { shine: 10 });
+      hell([-0.08, 0.5, 0], 0.9, 0.5, 0.97, c.hair, { shine: 18 });
+      hell([0.38, 0.72, 0], 0.5, 0.26, 0.8, c.hair, { shine: 18 });
     }
 
     // braço da frente (por cima do corpo)
-    arm(J.sf, J.fe, J.fh, zA, sleeveUpper, foreFront, c.skin);
+    arm(J.sf, J.fe, J.fh, zA, sleeveUpper, foreFront, c.skin, c.shade);
 
-    // objetos de cena
-    if (FF.Anim.hasOreo(f)) {
-      // Oreo: duas bolachas escuras + recheio branco, virada para a câmera
-      const v = P3({ x: J.fh.x + 6, y: J.fh.y - 10 }, zA + 6);
-      const O = M.mul(M.T(v[0], v[1], v[2]), M.mul(M.Rx(1.25), M.Rz(0.3)));
-      put(meshes.cyl, M.mul(O, M.mul(M.T(0, -3.2, 0), M.S(15, 3.4, 15))), '#231816', { shine: 30 });
-      put(meshes.cyl, M.mul(O, M.S(13.5, 3, 13.5)), '#F3EFE6', { shine: 20 });
-      put(meshes.cyl, M.mul(O, M.mul(M.T(0, 3.2, 0), M.S(15, 3.4, 15))), '#231816', { shine: 30 });
-    }
-    if (FF.Anim.hasRacket(f)) {
-      // raquete de tamboréu: aro grosso de madeira + face lisa, virada para o rival
-      const rp = FF.Anim.racketPos(J);
-      const v = P3(rp, zA);
-      const R0 = M.mul(M.T(v[0], v[1], v[2]), M.mul(M.Rz(-rp.ang), M.Ry(0.95)));
-      put(meshes.torus, M.mul(R0, M.S(46, 46, 64)), '#B8541F', { shine: 60 });
-      put(meshes.ring, M.mul(R0, M.S(38, 38, 38)), '#8A3C14', { shine: 40 });
-      put(meshes.sphere, M.mul(R0, M.S(41, 41, 3)), '#E9B98C', { shine: 30 });
-    }
-    if (f.prop === 'laptop') {
-      const m = { x: (J.fh.x + J.bh.x) / 2 + 12, y: (J.fh.y + J.bh.y) / 2 + 4 };
-      const v = P3(m, 0);
-      put(meshes.box, M.mul(M.T(v[0], v[1], v[2]), M.S(90, 8, 60)), '#2A2F45', { shine: 60 });
-      put(meshes.box, M.mul(M.mul(M.T(v[0] - 20, v[1] + 30, v[2]), M.Rz(-0.35)), M.S(6, 62, 60)), '#4DF3E8', { emit: 0.8 });
-    } else if (f.prop === 'box') {
-      const v = P3({ x: J.fh.x + 6, y: J.fh.y - 16 }, zA);
-      put(meshes.box, M.mul(M.T(v[0], v[1], v[2]), M.S(56, 38, 26)), '#F3F6FF', { shine: 20 });
-      put(meshes.box, M.mul(M.T(v[0], v[1] + 14, v[2]), M.S(58, 12, 28)), '#E8323C', { shine: 20 });
-    }
+    props(zA);
     return { items, J: Object.assign(J, { ground }), ground, chest: along(0.5, chestR * 0.2), chestR, tDepth, badge: f.id === 'jailson' ? along(0.58) : null };
   }
 
@@ -557,23 +798,39 @@ void main(){
     ]);
     gl.uniformMatrix4fv(L.uP, false, P);
     gl.uniform3f(L.uRim, rim[0], rim[1], rim[2]);
+    gl.uniform1f(L.uMode, 1);
+    plainAttribs();
     let bound = null;
     const draw = (it) => {
       if (bound !== it.mesh) {
+        const sk = !!it.mesh.skin;
+        const stride = sk ? 40 : 24;
         gl.bindBuffer(gl.ARRAY_BUFFER, it.mesh.vbo);
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, it.mesh.ibo);
         gl.enableVertexAttribArray(L.aPos);
         gl.enableVertexAttribArray(L.aNor);
-        gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 24, 0);
-        gl.vertexAttribPointer(L.aNor, 3, gl.FLOAT, false, 24, 12);
+        gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, stride, 0);
+        gl.vertexAttribPointer(L.aNor, 3, gl.FLOAT, false, stride, 12);
+        if (sk) {
+          gl.enableVertexAttribArray(L.aCol);
+          gl.vertexAttribPointer(L.aCol, 3, gl.FLOAT, false, stride, 24);
+          gl.enableVertexAttribArray(L.aBone);
+          gl.vertexAttribPointer(L.aBone, 1, gl.FLOAT, false, stride, 36);
+        } else if (bound && bound.skin) plainAttribs();
         bound = it.mesh;
+      }
+      if (it.bones) {
+        gl.uniform1f(L.uSkin, 1);
+        gl.uniformMatrix4fv(L.uB, false, it.bones);
+        gl.uniformMatrix3fv(L.uBN, false, it.bonesN);
       }
       gl.uniformMatrix4fv(L.uM, false, it.m);
       gl.uniformMatrix3fv(L.uN, false, M.nrm(it.m));
       gl.uniform4f(L.uColor, it.col[0], it.col[1], it.col[2], it.a);
       gl.uniform1f(L.uShine, it.shine);
       gl.uniform1f(L.uEmit, it.emit);
-      gl.drawElements(gl.TRIANGLES, it.mesh.n, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, it.mesh.n, it.mesh.type || gl.UNSIGNED_SHORT, 0);
+      if (it.bones) gl.uniform1f(L.uSkin, 0);
     };
     gl.disable(gl.BLEND);
     for (const it of items) if (it.a >= 1) draw(it);
@@ -583,9 +840,10 @@ void main(){
     for (const it of items) if (it.a < 1) draw(it);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
+    plainAttribs();
   }
 
-  const RIM = [1.0, 0.42, 0.72];
+  const RIM = [1.0, 0.56, 0.26]; // contorno de fogo
 
   // ---------------- API: desenhar o lutador no contexto 2D ----------------
   // G.begin() / G.flush(ctx): junta os lutadores e renderiza tudo numa passada só
@@ -608,7 +866,10 @@ void main(){
       it.col = [1, 1, 1];
       it.emit = 0.75;
     }
-    const e = { f, built, actor, flash, fx: m.e, fy: m.f, s: Math.abs(m.d) || 1, alpha: ctx.globalAlpha };
+    // transparência vai em cada peça: num lote, cada boneco tem a sua
+    const ga = ctx.globalAlpha == null ? 1 : ctx.globalAlpha;
+    if (ga < 1) for (const it of built.items) it.a *= ga;
+    const e = { f, built, actor, flash, fx: m.e, fy: m.f, s: Math.abs(m.d) || 1, alpha: 1 };
     if (batch) batch.push(e);
     else renderBatch(ctx, [e]);
     return built.J;
@@ -629,7 +890,7 @@ void main(){
       x1 = Math.max(x1, e.fx + ext * e.s);
       y0 = Math.min(y0, e.fy - h * (held ? 1.7 : 1.45) * e.s);
       y1 = Math.max(y1, e.fy + h * (held ? 1.7 : 0.15) * e.s);
-      const O = M.T((e.fx - ref.fx) / s, -(e.fy - ref.fy) / s, i * 160);
+      const O = M.mul(M.T((e.fx - ref.fx) / s, -(e.fy - ref.fy) / s, i * 160), M.S(e.s / s, e.s / s, e.s / s));
       for (const it of e.built.items) {
         it.m = M.mul(O, it.m);
         items.push(it);
@@ -649,7 +910,7 @@ void main(){
     // estampas (texto nunca espelhado)
     for (const e of list) {
       const built = e.built;
-      if (e.robot || built.ball || e.flash) continue;
+      if (e.robot || built.ball || built.skinned || e.flash) continue;
       const proj = (v) => {
         const w = M.apply(e.actor, v);
         return { x: e.fx + w[0] * e.s, y: e.fy - w[1] * e.s };
@@ -666,6 +927,143 @@ void main(){
     }
     ctx.restore();
   }
+
+  // ---------------- arena 3D (perspectiva de verdade) ----------------
+  // items: { mesh, base (matriz no mundo), pre/sc (peças que giram), col, a, shine, emit, blink }
+  G.drawArena = function (ctx, items, V, P, clear, time) {
+    if (!G.ok) return false;
+    const cw = ctx.canvas.width, ch = ctx.canvas.height;
+    // o cenário é fundo: 80% da resolução dos bonecos não aparece e alivia a placa de vídeo
+    const gs = Math.min(1, G.res) * 0.8;
+    const gw = Math.max(256, Math.ceil(cw * gs)), gh = Math.max(256, Math.ceil(ch * gs));
+    ensureSize(Math.max(canvas.width, gw), Math.max(canvas.height, gh));
+    const H = canvas.height;
+    gl.viewport(0, H - gh, gw, gh);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, H - gh, gw, gh);
+    const cc = hexRGB(clear);
+    gl.clearColor(cc[0], cc[1], cc[2], 1);
+    gl.depthMask(true);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix4fv(L.uP, false, P);
+    gl.uniform3f(L.uRim, 0.12, 0.1, 0.22);
+    gl.uniform1f(L.uMode, 0);
+    plainAttribs();
+    let bound = null;
+    const trans = [];
+    const draw = (it, m) => {
+      const mesh = meshes[it.mesh] || meshes.box;
+      if (bound !== mesh) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vbo);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.ibo);
+        gl.enableVertexAttribArray(L.aPos);
+        gl.enableVertexAttribArray(L.aNor);
+        gl.vertexAttribPointer(L.aPos, 3, gl.FLOAT, false, 24, 0);
+        gl.vertexAttribPointer(L.aNor, 3, gl.FLOAT, false, 24, 12);
+        bound = mesh;
+      }
+      gl.uniformMatrix4fv(L.uM, false, m);
+      gl.uniformMatrix3fv(L.uN, false, M.nrm(m));
+      let emit = it.emit;
+      if (it.blink && Math.floor(time / it.blink) % 3 === 0) emit *= 0.25;
+      gl.uniform4f(L.uColor, it.col[0], it.col[1], it.col[2], it.a);
+      gl.uniform1f(L.uShine, it.shine);
+      gl.uniform1f(L.uEmit, emit);
+      gl.drawElements(gl.TRIANGLES, mesh.n, gl.UNSIGNED_SHORT, 0);
+    };
+    gl.disable(gl.BLEND);
+    for (const it of items) {
+      // profundidade do centro: tira o que fica entre a câmera e a luta
+      const p = it.pos;
+      const dz = -(V[2] * p[0] + V[6] * p[1] + V[10] * p[2] + V[14]);
+      if (dz < 760) continue;
+      // fora do campo de visão (com folga do raio do objeto): nem envia à placa
+      if (it.r) {
+        const vx = V[0] * p[0] + V[4] * p[1] + V[8] * p[2] + V[12];
+        const vy = V[1] * p[0] + V[5] * p[1] + V[9] * p[2] + V[13];
+        const nx = (P[0] * vx - P[8] * dz) / dz, ny = (P[5] * vy - P[9] * dz) / dz;
+        const zr = dz - it.r; // borda do objeto mais perto da câmera que o centro
+        if (zr > 1) {
+          const rx = (Math.abs(P[0]) * it.r) / zr, ry = (Math.abs(P[5]) * it.r) / zr;
+          if (nx - rx > 1.02 || nx + rx < -1.02 || ny - ry > 1.02 || ny + ry < -1.02) continue;
+        }
+      }
+      const base = it.pre ? M.mul(M.mul(it.pre, M.Rz(time * 0.25)), it.sc) : it.base;
+      const m = M.mul(V, base);
+      if (it.a < 1) trans.push([it, m]);
+      else draw(it, m);
+    }
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    for (const [it, m] of trans) draw(it, m);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(canvas, 0, 0, gw, gh, 0, 0, cw, ch);
+    ctx.restore();
+    gl.disable(gl.SCISSOR_TEST);
+    return true;
+  };
+
+  // ---------------- carro do Uber (especial do Marcelão) ----------------
+  // ctx já posicionado no centro do carro, no chão, com escala do mundo (x espelhado = virado)
+  G.drawCar = function (ctx, car) {
+    if (!G.ok || FF.force2D) return false;
+    const m = ctx.getTransform();
+    const facing = m.a < 0 ? -1 : 1;
+    const A = M.mul(M.Ry(-G.yaw * facing * 0.7), M.S(facing, 1, 1));
+    const items = [];
+    const put = (mesh, local, col, o) => items.push({ mesh, m: M.mul(A, local), col: hexRGB(col), a: 1, shine: o && o.shine != null ? o.shine : 30, emit: (o && o.emit) || 0 });
+    const box = (x, y, z, sx, sy, sz, col, o, rot) => put(meshes.box, M.mul(M.mul(M.T(x, y, z), rot || M.id()), M.S(sx, sy, sz)), col, o);
+    const ball = (x, y, z, sx, sy, sz, col, o) => put(meshes.sphere, M.mul(M.T(x, y, z), M.S(sx, sy, sz)), col, o);
+    const body = '#17181F', glass = '#5FA8D8';
+    // carroceria: parte de baixo, capô e porta-malas arredondados, cabine
+    box(0, 62, 0, 430, 70, 190, body, { shine: 60 });
+    ball(186, 62, 0, 46, 38, 94, body, { shine: 60 });
+    ball(-190, 64, 0, 40, 38, 94, body, { shine: 60 });
+    box(-18, 128, 0, 240, 64, 168, body, { shine: 60 });
+    // vidros (laterais, para-brisa e traseiro inclinados)
+    box(-18, 130, 85, 220, 46, 3, glass, { shine: 90 });
+    box(-18, 130, -85, 220, 46, 3, glass, { shine: 90 });
+    box(103, 130, 0, 4, 46, 150, glass, { shine: 90 });
+    box(-139, 130, 0, 4, 44, 150, glass, { shine: 90 });
+    // Marcelão (na frente) e Vitor (atrás) aparecendo pelas janelas
+    ball(30, 138, 40, 24, 26, 24, '#F4CDB2', { shine: 20 });
+    ball(26, 156, 40, 22, 12, 22, '#17171C', { shine: 30 });
+    ball(-70, 138, -40, 23, 25, 23, '#E3B48F', { shine: 20 });
+    ball(-72, 158, -40, 24, 11, 24, '#1F8A5B', { shine: 30 });
+    // placa no teto e luzes
+    box(-18, 172, 0, 70, 20, 36, '#F3F6FF', { emit: 0.6 });
+    for (const z of [62, -62]) {
+      ball(214, 70, z, 10, 12, 20, '#FFF3B0', { emit: 1 });
+      ball(-214, 72, z, 8, 10, 18, '#FF3B3B', { emit: 0.9 });
+    }
+    box(0, 30, 0, 440, 12, 196, '#0C0C10', { shine: 10 });
+    // rodas girando
+    for (const x of [130, -132])
+      for (const z of [92, -92]) {
+        const W0 = M.mul(M.mul(M.T(x, 36, z), M.Rz(-(car.roll || 0))), M.Rx(Math.PI / 2));
+        put(meshes.cyl, M.mul(W0, M.S(36, 26, 36)), '#101014', { shine: 20 });
+        put(meshes.cyl, M.mul(W0, M.mul(M.T(0, z > 0 ? 8 : -8, 0), M.S(18, 14, 18))), '#C9CEDB', { shine: 80 });
+        put(meshes.box, M.mul(W0, M.S(30, 30, 6)), '#7E8494', { shine: 60 });
+      }
+    const cw = ctx.canvas.width, ch = ctx.canvas.height;
+    const gs = G.res;
+    ensureSize(Math.ceil(cw * gs), Math.ceil(ch * gs));
+    const s = Math.abs(m.d) || 1;
+    const x0 = Math.max(0, Math.floor(m.e - 300 * s)), x1 = Math.min(cw, Math.ceil(m.e + 300 * s));
+    const y0 = Math.max(0, Math.floor(m.f - 260 * s)), y1 = Math.min(ch, Math.ceil(m.f + 40 * s));
+    if (x1 <= x0 || y1 <= y0) return true;
+    const gx = Math.floor(x0 * gs), gy = Math.floor(y0 * gs), gw = Math.max(1, Math.ceil((x1 - x0) * gs)), gh = Math.max(1, Math.ceil((y1 - y0) * gs));
+    renderItems(items, m.e * gs, m.f * gs, s * gs, gx, gy, gw, gh, RIM);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(canvas, gx, gy, gw, gh, x0, y0, x1 - x0, y1 - y0);
+    ctx.restore();
+    return true;
+  };
 
   // ---------------- retratos (cabeça e ombros, em cache) ----------------
   G.portrait = function (id, alt) {
@@ -684,7 +1082,7 @@ void main(){
     const s = S / 160;
     const fx = S / 2 - headW[0] * s;
     const fy = S / 2 + headW[1] * s - 6 * s;
-    renderItems(built.items, fx, fy, s, 0, 0, S, S, [0.9, 0.55, 0.8]);
+    renderItems(built.items, fx, fy, s, 0, 0, S, S, [1.0, 0.6, 0.3]);
     const out = document.createElement('canvas');
     out.width = out.height = S;
     const o = out.getContext('2d');
