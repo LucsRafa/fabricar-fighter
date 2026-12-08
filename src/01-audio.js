@@ -246,6 +246,19 @@ FF.Audio = (function () {
       case 'whoosh':
         noise(t, 0.12, 0.18 * v, d, 'bandpass', 900, 2.5);
         break;
+      case 'crunch':
+        // mordida na bolacha: estalos secos
+        noise(t, 0.05, 0.4 * v, d, 'bandpass', 2600, 1.5);
+        noise(t + 0.06, 0.04, 0.3 * v, d, 'bandpass', 3400, 1.5);
+        noise(t + 0.11, 0.05, 0.25 * v, d, 'bandpass', 2200, 1.5);
+        break;
+      case 'glpi':
+        // robô do GLPI ligando: bipes subindo
+        osc('square', 520, t, 0.09, 0.22 * v, d);
+        osc('square', 780, t + 0.1, 0.09, 0.22 * v, d);
+        osc('square', 1040, t + 0.2, 0.16, 0.24 * v, d);
+        osc('sine', 180, t, 0.5, 0.3 * v, d, { to: 520 });
+        break;
       case 'pock':
         // batida seca da raquete de madeira na bolinha
         osc('triangle', 820, t, 0.07, 0.55 * v, d, { to: 520 });

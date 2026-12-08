@@ -1027,7 +1027,7 @@ FF.Specials = (function () {
     }
     if (t === 12 || t === 24) {
       f.bites++;
-      FF.Audio.sfx('pock');
+      FF.Audio.sfx('crunch');
       B.fx.text(f.x + d * 70, f.y - f.def.height - 20 - (t === 24 ? 26 : 0), '*crec*', '#F4EFE6', 26, 26);
       B.fx.dust(f.x + d * 40, f.y - 300, 3, d);
     }
@@ -1056,6 +1056,7 @@ FF.Specials = (function () {
         FF.Audio.sfx('land', 1);
         B.fx.dust(bot.x, 0, 16, 0);
         B.fx.text(bot.x, -660, 'GLPI ONLINE', '#14D9FF', 40, 46);
+        FF.Audio.sfx('glpi');
       }
     }
     // 3) pega o Ed pelos pés e levanta de cabeça para baixo
