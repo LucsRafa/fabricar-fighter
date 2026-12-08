@@ -1,0 +1,17 @@
+ANDERSON + MARCELO | 3D GAME CHARACTERS
+
+- anderson_homem_sereia.glb: Anderson in orange Mermaid Man inspired superhero costume.
+- marcelo_mexilhao_zinho.glb: Marcelo in red/blue Barnacle Boy inspired costume.
+- anderson_marcelo_dupla.glb: Both characters together for viewing.
+
+Format: .GLB / glTF 2.0, with embedded vertex colors.
+Z-up, front facing -Y; height about 3.5 model units each. Ground at Z=0.
+These are stylized low-to-medium polygon static 3D character meshes (NOT rigged or animated).
+Colors and accessories are built as geometry; no textures or external dependencies.
+Use in Blender, Godot, Unity, or other GLB-compatible game engines.
+In Blender: File > Import > glTF 2.0 (.glb).
+In Godot: drag .glb into project folder, open as imported scene.
+For Unity: import through a glTF package such as glTFast.
+To use for fighting-game animations, add a humanoid rig, weight painting, and animations.
+
+Reference: provided photos; stylized approximation, not a 3D photogrammetry scan.

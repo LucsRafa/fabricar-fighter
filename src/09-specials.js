@@ -1,5 +1,5 @@
 // ============================================================
-// HABILIDADES ESPECIAIS — Cladiio AI, Modo Tadalas, agarrões
+// HABILIDADES ESPECIAIS — Cladiio AI, Chama o Uber, Gaiola de Fumaça, agarrões
 // e projéteis. O Cladiio é uma entidade interna do jogo.
 // ============================================================
 FF.Specials = (function () {
@@ -23,7 +23,7 @@ FF.Specials = (function () {
     B.stats.supers[f.id] = (B.stats.supers[f.id] || 0) + 1;
     FF.Audio.sfx('superStart');
     const sup = f.def.super;
-    const freeze = { cladiio: 80, tadalas: 74, tester: 60, fumada: 64, rolamento: 40, chicote: 34, tamboreu: 34 }[sup] || 70;
+    const freeze = { cladiio: 80, uber: 100, tester: 60, fumada: 74, rolamento: 40, chicote: 34, tamboreu: 34 }[sup] || 70;
     B.startFreeze(f, freeze);
     B.cam.zoomTo(sup === 'cladiio' ? 1.22 : 1.25, f.x);
   };
@@ -31,7 +31,7 @@ FF.Specials = (function () {
   S.superUpdate = function (f) {
     const sup = f.def.super;
     if (sup === 'cladiio') S.cladiioUpdate(f);
-    else if (sup === 'tadalas') S.tadalasUpdate(f);
+    else if (sup === 'uber') S.uberUpdate(f);
     else if (sup === 'tester') S.testerUpdate(f);
     else if (sup === 'rolamento') S.rolamentoUpdate(f);
     else if (sup === 'chicote') S.chicoteUpdate(f);
@@ -94,12 +94,6 @@ FF.Specials = (function () {
     FF.Audio.sfx('block');
     B.cam.shake(last ? 18 : 8);
     B.fx.text(px + ((w.hits % 3) - 1) * 70, py - 70 - (w.hits % 3) * 42, WHIP_TXT[w.hits - 1] || 'TRABALHA!', '#FFC531', 36, 26);
-    if (o.tadalas > 0) {
-      B.fx.text(px, py - 30, 'IMUNE', '#FFC531', 40, 40);
-      FF.Audio.sfx('imune');
-      B.stats.immuneHits++;
-      return;
-    }
     if (o.hp <= 0) return;
     if (o.sleeping > 0 && o.hp - S.WHIP_DMG > 0) {
       FF.Combat.damage(o, S.WHIP_DMG);
@@ -198,7 +192,7 @@ FF.Specials = (function () {
           S.tbHit(f, o, b);
         }
       }
-      if (b.x < -200 || b.x > FF.STAGE_W + 200) b.life = 0;
+      if (b.x < (f.battle.arena ? f.battle.arena.lo : 0) - 400 || b.x > (f.battle.arena ? f.battle.arena.hi : FF.STAGE_W) + 400) b.life = 0;
     }
     tb.balls = tb.balls.filter((b) => b.life > 0);
     const end = S.TB_START + S.TB_EVERY * (S.TB_BALLS - 1) + 26;
@@ -221,12 +215,6 @@ FF.Specials = (function () {
     FF.Audio.sfx('punchM');
     B.cam.shake(last ? 16 : 6);
     B.fx.text(b.x + ((tb.hits % 3) - 1) * 60, b.y - 60 - (tb.hits % 3) * 38, TB_TXT[(tb.hits - 1) % TB_TXT.length], '#E3F27A', 34, 24);
-    if (o.tadalas > 0) {
-      B.fx.text(b.x, b.y - 30, 'IMUNE', '#FFC531', 40, 40);
-      FF.Audio.sfx('imune');
-      B.stats.immuneHits++;
-      return;
-    }
     if (o.hp <= 0) return;
     if (o.sleeping > 0 && o.hp - S.TB_DMG > 0) {
       FF.Combat.damage(o, S.TB_DMG);
@@ -391,12 +379,6 @@ FF.Specials = (function () {
     B.cam.shake(last ? 22 : 12);
     FF.Audio.sfx('punchH');
     FF.Audio.sfx('kickH');
-    if (o.tadalas > 0) {
-      B.fx.text(px, py - 40, 'IMUNE', '#FFC531', 44, 40);
-      FF.Audio.sfx('imune');
-      B.stats.immuneHits++;
-      return;
-    }
     if (o.hp <= 0) return;
     if (o.sleeping > 0 && o.hp - S.ROLL_DMG > 0) {
       FF.Combat.damage(o, S.ROLL_DMG);
@@ -499,44 +481,134 @@ FF.Specials = (function () {
     }
   };
 
-  // ---------------- THIAGO: Hora da Fumada ----------------
-  S.FUMADA_FRAMES = 480; // 8 s
+  // ---------------- THIAGO: Gaiola de Fumaça ----------------
+  // acende o cigarro, traga e sopra uma nuvem que prende o rival numa gaiola de fumaça:
+  // 4 s lá dentro perdendo 30 de vida; ao sair, intoxicado, perde 2 por segundo por 6 s
+  S.CAGE_FRAMES = 240;   // 4 s
+  S.CAGE_DMG = 30;
+  S.DOT_FRAMES = 360;    // 6 s
+  S.DOT_DMG = 12;        // 2 por segundo
+  S.SMOKE_RANGE = 1150;
   S.fumadaUpdate = function (f) {
     const B = f.battle;
     const t = f.superFrame++;
+    const o = f.opp;
     f.vx = 0;
-    if (t === 6) B.darkT = 60;
-    if (t === 10) {
+    const dir = Math.sign(o.x - f.x) || f.facing;
+    const mouth = () => f.emberPos || { x: f.x + f.facing * 40, y: f.y - f.def.height + 30 };
+    if (t === 4) {
+      // tira o cigarro do bolso e põe na boca
+      FF.Audio.sfx('laptop', 0.6);
+      B.fx.text(f.x - f.facing * 40, f.y - f.def.height - 30, '*tsc*', '#FFE16A', 30, 30);
+    }
+    if (t === 6) B.darkT = 70;
+    if (t >= 8 && t < 18) {
+      // isqueiro
+      const m = mouth();
+      B.fx.add({ t: 'flame', x: m.x + U.rand(-4, 4), y: m.y + 6, vx: 0, vy: -2, life: 8, max: 8, color: U.choice(['#FFC531', '#FF8A3D']), r: U.rand(5, 9), g: 0 });
+    }
+    if (t === 12) {
       f.face = 'drag';
       FF.Audio.sfx('inhale');
     }
-    if (t === 16) {
+    if (t === 18) {
       f.say(f.def.lines.super); // "Hora da fumada"
-      B.message('HORA DA FUMADA', f.slot, 'callout');
+      B.message('GAIOLA DE FUMAÇA', f.slot, 'callout');
     }
-    if (t >= 34 && t < 60 && t % 2 === 0) {
-      const hp = f.emberPos || { x: f.x + f.facing * 40, y: f.y - f.def.height + 30 };
-      for (let i = 0; i < 3; i++) B.fx.smoke(hp.x + f.facing * U.rand(0, 60), hp.y + U.rand(-20, 20), 1.6, f.facing);
-    }
-    if (t === 34) {
+    if (t === 36) {
+      // sopra a nuvem na direção do rival
       f.face = 'normal';
       FF.Audio.sfx('exhale');
-      B.smokeT = S.FUMADA_FRAMES + 60;
-      B.cam.shake(8);
+      B.cam.shake(6);
+      const m = mouth();
+      f.smokeShot = { x: m.x, y: m.y, vx: dir * 34, dist: 0, done: false };
+      B.smokeT = Math.max(B.smokeT, 90);
     }
-    if (t >= 64) {
-      f.fumada = S.FUMADA_FRAMES;
-      B.stats.fumadaActivations++;
-      B.stats.fumadaFrames = 0;
-      B.stats.fumadaLoss = 0;
+    const sh = f.smokeShot;
+    if (sh && !sh.done) {
+      sh.x += sh.vx;
+      sh.dist += Math.abs(sh.vx);
+      sh.y += ((o.y - o.def.height * 0.55) - sh.y) * 0.12;
+      for (let i = 0; i < 4; i++) B.fx.smoke(sh.x + U.rand(-50, 50), sh.y + U.rand(-50, 50), 1.9, dir * 1.4);
+      const reached = Math.sign(o.x - sh.x) !== Math.sign(sh.vx) || Math.abs(o.x - sh.x) < 50;
+      if (reached && o.hp > 0) {
+        sh.done = true;
+        // escapa quem estiver intocável ou no alto do pulo
+        if (o.caged > 0) B.fx.text(o.x, o.y - o.def.height - 40, 'JÁ ESTÁ PRESO', '#C9CEF5', 32, 50);
+        else if (o.isInvulnerable() || o.y < -190) B.fx.text(o.x, o.y - o.def.height - 40, 'DESVIOU DA FUMAÇA', '#C9CEF5', 32, 50);
+        else S.cageStart(f, o);
+      } else if (sh.dist > S.SMOKE_RANGE) {
+        sh.done = true;
+        B.fx.text(sh.x, sh.y - 40, 'SÓ FUMAÇA...', '#C9CEF5', 32, 50);
+      }
+    }
+    if (t >= 40 && (!sh || sh.done)) {
+      f.smokeShot = null;
+      f.superActive = false;
       f.superInvuln = false;
       f.setState('idle', true);
-      B.fx.text(f.x, f.y - f.def.height - 60, '+10 FORÇA', '#FFC531', 44, 60);
+    }
+  };
+  S.cageStart = function (f, o) {
+    const B = f.battle;
+    if (o.sleeping > 0) o.sleeping = 0;
+    o.setState('caged', true);
+    o.caged = S.CAGE_FRAMES;
+    o.smokeDot = 0;
+    o.cageLost = 0;
+    o.vx = 0;
+    o.face = 'hurt';
+    o.comboHits = 0;
+    B.stats.fumadaActivations++;
+    B.cam.shake(10);
+    FF.Audio.sfx('block');
+    B.message('PRESO NA FUMAÇA!', f.slot);
+    for (let i = 0; i < 14; i++) B.fx.smoke(o.x + U.rand(-90, 90), o.y - U.rand(0, o.def.height), 2.2, 0);
+  };
+  // chamado todo passo lógico (Fighter.tickAlways) para quem está na gaiola ou intoxicado
+  S.smokeTick = function (o) {
+    const B = o.battle;
+    // fora da luta (tempo esgotado, fim de round) a fumaça para de machucar
+    if (o.hp <= 0 || o.state === 'win' || o.state === 'lose' || o.state === 'intro' || (B.rounds && !B.rounds.fighting)) {
+      o.caged = o.smokeDot = 0;
+      if (o.state === 'caged') o.setState('idle', true);
+      return;
+    }
+    const hurt = (d) => {
+      const before = o.hp;
+      FF.Combat.damage(o, Math.min(d, o.hp));
+      B.stats.fumadaLoss += before - o.hp;
+      if (o.hp <= 0) {
+        o.caged = o.smokeDot = 0;
+        if (o.state === 'caged') o.setState('idle', true);
+        B.rounds.onKO(o, o.opp);
+      }
+    };
+    if (o.caged > 0) {
+      o.caged--;
+      if (o.state !== 'caged') o.setState('caged', true);
+      o.face = o.frameCount % 40 < 20 ? 'hurt' : 'shock';
+      if (o.frameCount % 34 === 0) {
+        B.fx.text(o.x + U.rand(-40, 40), o.y - o.def.height - 10, U.choice(['COF COF', 'COF!', 'cof cof cof']), '#E6E9F2', 28, 30);
+        FF.Audio.sfx('yawn', 0.4);
+      }
+      if (o.frameCount % 5 === 0) B.fx.smoke(o.x + U.rand(-80, 80), o.y - U.rand(20, o.def.height), 1.2, 0);
+      hurt(S.CAGE_DMG / S.CAGE_FRAMES);
+      if (o.hp > 0 && o.caged === 0) {
+        o.smokeDot = S.DOT_FRAMES;
+        o.face = 'normal';
+        o.setState('idle', true);
+        B.fx.text(o.x, o.y - o.def.height - 40, 'INTOXICADO', '#C9CEDB', 36, 60);
+      }
+    } else if (o.smokeDot > 0) {
+      o.smokeDot--;
+      if (o.frameCount % 12 === 0) B.fx.smoke(o.x + U.rand(-30, 30), o.y - o.def.height * 0.85, 0.7, 0);
+      if (o.smokeDot % 60 === 0) B.fx.text(o.x, o.y - o.def.height - 20, '-2', '#C9CEDB', 26, 30);
+      hurt(S.DOT_DMG / S.DOT_FRAMES);
     }
   };
   S.endFumada = function (f) {
     f.superActive = false;
-    f.battle.fx.text(f.x, f.y - f.def.height - 60, 'EFEITO PASSOU', '#F3F6FF', 34, 60);
   };
 
   // ---------------- ANDINHO: Cladiio AI ----------------
@@ -600,8 +672,9 @@ FF.Specials = (function () {
       this.kw = ['IF!', 'FOR!', 'AWAIT!', 'PUSH!', 'RETURN;'];
     }
     canHit() {
-      const s = this.target.state;
-      return !['knockdown', 'wakeup', 'thrown', 'intro', 'win', 'lose'].includes(s);
+      const tg = this.target, s = tg.state;
+      if (s === 'super' && tg.superInvuln) return false; // não interrompe o especial do rival
+      return !['knockdown', 'wakeup', 'thrown', 'caged', 'intro', 'win', 'lose'].includes(s);
     }
     update(B) {
       this.t++;
@@ -677,13 +750,6 @@ FF.Specials = (function () {
       B.fx.code(px, py, 6);
       B.cam.shake(last ? 22 : 9);
       // Marcelão invulnerável: golpes não causam dano nem interrompem
-      if (tg.tadalas > 0) {
-        B.fx.text(px, py - 40, 'IMUNE', '#FFC531', 44, 40);
-        B.fx.spark(px, py, this.facing, '#FFC531', 8, 1);
-        FF.Audio.sfx('imune');
-        B.stats.immuneHits++;
-        return;
-      }
       if (!this.canHit() || tg.hp <= 0) return;
       if (tg.sleeping > 0 && tg.hp - S.CLADIIO_DMG > 0) {
         FF.Combat.damage(tg, S.CLADIIO_DMG);
@@ -734,56 +800,201 @@ FF.Specials = (function () {
   }
   S.Cladiio = Cladiio;
 
-  // ---------------- MARCELÃO: Modo Tadalas ----------------
-  S.tadalasUpdate = function (f) {
+  // ---------------- MARCELÃO: Chama o Uber ----------------
+  // liga pro Vitor; o Vitor chega correndo, o carro encosta, os dois embarcam
+  // e passam por cima do rival 4 vezes (ida, ré, ida, ré)
+  S.UBER_PASSES = 4;
+  S.UBER_DMG = 7;
+  S.UBER_SPEED = 38;
+  const UBER_TXT = ['PASSOU!', 'DEU RÉ!', 'DE NOVO!', 'CINCO ESTRELAS!'];
+  S.uberUpdate = function (f) {
     const B = f.battle;
     const t = f.superFrame++;
+    const o = f.opp;
     f.vx = 0;
-    // 1. interrompe a movimentação (t 0–10)
-    if (t === 8) B.darkT = 80;
-    if (t === 10) {
-      f.prop = 'box';                // 2. embalagem fictícia de Tadalas
+    if (!f.uber) {
+      const dir = Math.sign(o.x - f.x) || f.facing;
+      f.uber = { dir, hide: false, vitor: null, car: null, passes: 0, caught: false, missed: false, legs: null, leg: 0, done: false, endT: 0 };
+    }
+    const u = f.uber;
+    const d = u.dir;
+    const lo = B.arena ? B.arena.lo : 0, hi = B.arena ? B.arena.hi : FF.STAGE_W;
+    if (t === 4) {
+      f.face = 'shout';
+      f.say(f.def.lines.super); // "VITOR, CHAMA O UBER!"
+      B.message('CHAMA O UBER!', f.slot, 'callout');
       FF.Audio.sfx('laptop');
     }
-    if (t === 28) {
-      f.prop = null;                 // 3. animação caricata de ativação
-      f.face = 'shock';
-      FF.Audio.sfx('gulp');
+    if (t === 8) B.darkT = 50;
+    // Vitor chega correndo por trás
+    if (t === 12) {
+      u.vitor = { id: 'vitor', def: FF.Chars.vitor, state: 'walkF', stateFrame: 0, frameCount: 0, facing: d, pump: 0, altColor: false, face: 'normal', prop: null, airborne: false, blocking: false, walkPhase: 0, vy: 0, jumpDir: 0, superFrame: 0, superStow: 0, x: f.x - d * 900, y: 0, z: 0, trail: [], flash: 0 };
     }
-    if (t > 28 && t < 50 && t % 3 === 0) {
-      const hy = f.y - f.def.height + 40;
-      B.fx.steam(f.x - 20, hy);
-      B.fx.steam(f.x + 20, hy);
+    const v = u.vitor;
+    if (v) {
+      v.frameCount++;
+      v.stateFrame++;
+      if (t <= 36) {
+        const nx = f.x - d * (900 - 760 * U.easeOut(U.clamp((t - 12) / 24, 0, 1)));
+        v.walkPhase += Math.abs(nx - v.x) * 0.05;
+        v.x = nx;
+      } else if (v.state === 'walkF') {
+        v.state = 'win';
+        v.stateFrame = 0;
+      }
     }
-    if (t === 36) {                  // 4. "AGORA NINGUÉM ME SEGURA!"
-      f.face = 'shout';
-      f.say(f.def.lines.super);
-      B.message('AGORA NINGUÉM ME SEGURA!', f.slot, 'callout');
+    if (t === 34) {
+      f.prop = 'phone'; // Vitor chegou: Marcelão saca o celular e pede o carro
+      B.fx.text(f.x + d * 60, f.y - f.def.height - 30, '*plim*', '#7FE0FF', 28, 30);
     }
-    if (t === 52) {                  // 5–6. músculos + aura vermelha e dourada
-      FF.Audio.sfx('tadalas');
-      B.cam.shake(18);
-      B.fx.ring(f.x, f.y - 200, '#FFC531', 380, 14);
-      B.fx.ring(f.x, f.y - 200, '#E8323C', 280, 10);
+    if (t === 38) B.fx.text(f.x - d * 140, f.y - 380, 'BORA!', '#7FE0B0', 40, 40);
+    // o carro encosta
+    if (t === 42) {
+      u.car = { x: f.x - d * 1500, facing: d, roll: 0, speed: 0 };
+      FF.Audio.sfx('whooshH');
     }
-    if (t > 50) B.fx.aura(f.x, f.y, f.def.height);
-    if (t >= 74) {
-      // 7. invulnerabilidade total por exatamente 5 segundos
-      f.tadalas = S.TADALAS_FRAMES;
-      B.stats.tadalasActivations++;
-      B.stats.tadalasFrames = 0;
-      f.superInvuln = false;
-      f.face = 'normal';
-      f.setState('idle', true);
+    const car = u.car;
+    if (car && t <= 60) {
+      const nx = f.x - d * (1500 - 1440 * U.easeOut(U.clamp((t - 42) / 18, 0, 1)));
+      car.roll += (nx - car.x) / 40;
+      car.x = nx;
+    }
+    if (t === 62) {
+      // os dois embarcam
+      u.hide = true;
+      f.prop = null;
+      FF.Audio.sfx('land');
+      B.fx.dust(f.x - d * 60, f.y, 8, 0);
+      // roteiro: atravessa o rival, dá ré, atravessa de novo, ré de novo
+      const far = (k) => U.clamp(o.x + k * d * 380, lo - 200, hi + 200);
+      u.legs = [far(1), far(-1), far(1), far(-1)];
+      u.leg = 0;
+    }
+    if (u.legs && u.leg < u.legs.length && t >= 66) {
+      const target = u.legs[u.leg];
+      const step = Math.sign(target - car.x) * Math.min(S.UBER_SPEED, Math.abs(target - car.x));
+      const before = car.x - o.x;
+      car.x += step;
+      car.roll += step / 40;
+      const after = car.x - o.x;
+      if (Math.sign(before) !== Math.sign(after) && after !== 0) S.uberHit(f, o);
+      if (Math.abs(car.x - target) < 0.5) {
+        u.leg++;
+        FF.Audio.sfx('whoosh');
+        if (u.missed) u.leg = u.legs.length; // errou a primeira: vai embora
+      }
+    }
+    // segura o rival achatado no chão enquanto o carro passa
+    if (u.caught && o.state === 'thrown') {
+      o.vx = 0;
+      o.squash = Math.max(0.15, (o.squash || 0) - 0.02);
+    }
+    if (u.legs && u.leg >= u.legs.length && !u.done) {
+      u.done = true;
+      u.endT = t;
+      // desembarca onde o carro parou (dentro da arena)
+      f.x = U.clamp(car.x, lo + 80, hi - 80);
+      u.hide = false;
+      if (v) {
+        v.x = f.x - d * 140;
+        v.state = 'walkF';
+        v.facing = -d;
+      }
+      if (u.caught && o.state === 'thrown') S.uberRelease(f, o, true);
+      B.fx.dust(f.x, f.y, 10, 0);
+    }
+    if (u.done) {
+      // carro e Vitor vão embora
+      if (car) {
+        car.x -= d * 30;
+        car.roll -= d * 30 / 40;
+      }
+      if (v) {
+        v.x -= d * 14;
+        v.walkPhase += 0.7;
+      }
+      if (t === u.endT + 6) B.fx.text(f.x - d * 160, f.y - 360, 'CINCO ESTRELAS!', '#FFC531', 34, 50);
+      if (t >= u.endT + 26) {
+        f.uber = null;
+        f.face = 'normal';
+        f.superActive = false;
+        f.superInvuln = false;
+        f.setState('idle', true);
+      }
     }
   };
-
-  S.endTadalas = function (f) {
-    // 10. volta ao estado normal
-    f.superActive = false;
+  S.uberHit = function (f, o) {
     const B = f.battle;
-    B.fx.text(f.x, f.y - f.def.height - 60, 'EFEITO ACABOU', '#F3F6FF', 34, 60);
-    B.stats.tadalasEnded++;
+    const u = f.uber;
+    if (o.hp <= 0) return;
+    if (!u.caught) {
+      // primeira passada decide: escapa quem está intocável ou no alto do pulo
+      if (o.isInvulnerable() || o.y < -170) {
+        u.missed = true;
+        B.fx.text(o.x, o.y - o.def.height - 40, 'ERROU A ROTA', '#C9CEF5', 34, 50);
+        return;
+      }
+      u.caught = true;
+      if (o.sleeping > 0) o.sleeping = 0;
+      o.setState('thrown', true);
+      o.thrownRot = 0;
+      o.airborne = false;
+      o.y = 0;
+      o.vy = 0;
+    }
+    u.passes++;
+    const last = u.passes >= S.UBER_PASSES;
+    FF.Combat.damage(o, Math.min(S.UBER_DMG, o.hp));
+    B.stats.uberHits = (B.stats.uberHits || 0) + 1;
+    o.comboHits++;
+    o.comboDmg += S.UBER_DMG;
+    o.face = 'hurt';
+    o.flash = 6;
+    o.squash = 0.62;
+    o.gainMeter(3);
+    FF.Audio.sfx('punchH');
+    FF.Audio.sfx('kickH');
+    B.cam.shake(last ? 20 : 12);
+    B.fx.impact(o.x, o.y - 70, Math.sign(u.car.x - o.x) || 1, 'heavy', 'kick');
+    B.fx.dust(o.x, o.y, 12, 0);
+    B.fx.text(o.x + ((u.passes % 2) * 2 - 1) * 90, o.y - o.def.height - 40 - u.passes * 24, UBER_TXT[u.passes - 1] || 'PASSOU!', '#FFC531', 40, 34);
+    B.onHit(f, o, S.UBER_DMG);
+    if (o.hp <= 0) {
+      S.uberRelease(f, o, false);
+      B.rounds.onKO(o, f);
+      u.leg = u.legs.length; // acabou a corrida
+    }
+  };
+  // solta o rival: no fim ele é arremessado de leve e cai
+  // saída única do especial quando ele é interrompido (golpe, fim de round, Fechamento):
+  // solta o rival pego pelo Uber e limpa tudo o que o especial deixou na tela
+  S.abortSuper = function (f) {
+    const o = f.opp;
+    if (f.uber && f.uber.caught && o && o.state === 'thrown') {
+      o.squash = 0;
+      o.setState('knockdown', true);
+    }
+    if (f.uber && f.uber.hide) f.x = U.clamp(f.x, f.battle.arena ? f.battle.arena.lo : 0, f.battle.arena ? f.battle.arena.hi : FF.STAGE_W);
+    if (f.uber || f.prop === 'phone') f.prop = null;
+    f.uber = null;
+    f.smokeShot = null;
+    f.superActive = false;
+    f.superInvuln = false;
+    if (o && o.state !== 'thrown') o.squash = 0;
+  };
+  S.uberRelease = function (f, o, launch) {
+    const B = f.battle;
+    o.squash = 0;
+    if (o.hp <= 0 || !launch) return;
+    o.setState('juggle', true);
+    o.airborne = true;
+    o.y = -4;
+    o.vy = -13;
+    o.vx = f.uber.dir * 6;
+    o.juggleKD = true;
+    o.juggleInvuln = true;
+    o.juggleCount = FF.JUGGLE_LIMIT;
+    B.message('SUPER COMBO', f.slot);
   };
 
   // ---------------- agarrões ----------------
@@ -890,6 +1101,7 @@ FF.Specials = (function () {
       this.type = s.type;
       this.facing = owner.facing;
       this.x = owner.x + owner.facing * s.x;
+      this.z = owner.z || 0;
       this.y = s.y;
       this.w = s.w;
       this.h = s.h;
@@ -905,7 +1117,8 @@ FF.Specials = (function () {
     update(B) {
       this.t++;
       this.x += this.vx;
-      if (--this.life <= 0 || this.x < -100 || this.x > FF.STAGE_W + 100) this.dead = true;
+      const lo = B.arena ? B.arena.lo : 0, hi = B.arena ? B.arena.hi : FF.STAGE_W;
+      if (--this.life <= 0 || this.x < lo - 300 || this.x > hi + 300) this.dead = true;
       if (this.type === 'code' && this.t % 2 === 0) B.fx.code(this.x - this.facing * 40, this.y + 30, 1);
       if (this.type === 'wave' && this.t % 2 === 0) B.fx.dust(this.x, 0, 1, this.facing);
       if (this.type === 'tire' && this.t % 3 === 0) B.fx.dust(this.x, 0, 1, -this.facing);

@@ -29,6 +29,8 @@ FF.Anim = (function () {
     crouch: BASE.andinho.crouch,
     jump: BASE.andinho.jump,
   };
+  // Vitor (apoio) usa o corpo e as poses do Tom
+  Object.defineProperty(BASE, 'vitor', { get: () => BASE.tom, enumerable: false });
   BASE.tom = {
     stance: { lean: 5, head: -2, fa1: 52, fa2: 104, ba1: 32, ba2: 112, fl1: 22, fl2: -20, bl1: -20, bl2: -12, rot: 0 },
     crouch: BASE.andinho.crouch,
@@ -128,7 +130,12 @@ FF.Anim = (function () {
     const o = {};
     for (const k of KEYS) {
       const va = a[k] == null ? 0 : a[k];
-      const vb = b[k] == null ? va : b[k];
+      let vb = b[k] == null ? va : b[k];
+      // giro do corpo: vai pelo caminho mais curto (depois de uma cambalhota)
+      if (k === 'rot') {
+        let d = (((vb - va) % 360) + 540) % 360 - 180;
+        vb = va + d;
+      }
       o[k] = va + (vb - va) * t;
     }
     return o;
@@ -136,7 +143,17 @@ FF.Anim = (function () {
   const over = (a, b) => Object.assign({}, a, b);
 
   // ---------- pose atual do lutador ----------
+  // mistura suave com a pose anterior quando o estado troca (o lutador guarda
+  // blendFrom/blendT/blendDur em setState); impactos não misturam, para não amolecer
   function pose(f) {
+    const p = rawPose(f);
+    if (f.blendT > 0 && f.blendFrom && f.blendDur > 0) {
+      const k = 1 - f.blendT / f.blendDur;
+      return lerpPose(f.blendFrom, p, U.easeOut(U.clamp(k, 0, 1)));
+    }
+    return p;
+  }
+  function rawPose(f) {
     const B = BASE[f.id];
     const st = f.state;
     const t = f.stateFrame;
@@ -158,14 +175,19 @@ FF.Anim = (function () {
       const hit1 = m.hits.length ? m.hits[m.hits.length - 1].f1 : m.startup + 5;
       if (fr < hit0) {
         const k = fr / Math.max(1, hit0);
-        p = k < 0.6 ? lerpPose(base, wind, U.easeOut(k / 0.6)) : lerpPose(wind, ext, U.easeIn((k - 0.6) / 0.4));
+        // carrega (recua além da pose de preparo) e dispara
+        p = k < 0.6 ? lerpPose(base, wind, U.easeOut(k / 0.6) * 1.12) : lerpPose(wind, ext, U.easeIn((k - 0.6) / 0.4));
       } else if (fr <= hit1 || m.untilLand) {
-        p = ext;
+        // estalo: passa um pouco da extensão nos primeiros quadros do golpe ativo
+        const ka = U.clamp((fr - hit0 + 1) / 4, 0, 1);
+        p = ka < 1 ? lerpPose(wind, ext, U.easeOutBack(ka, 2.2)) : ext;
         if (m.untilLand && f.vy > 4) p = lerpPose(ext, B.jump, 0.5);
       } else {
         const k = (fr - hit1) / Math.max(1, m.total - hit1);
         const back = f.airborne ? B.jump : m.anim.startsWith('c') || m.anim === 'sweep' ? B.crouch : B.stance;
-        p = lerpPose(ext, back, U.easeInOut(U.clamp(k, 0, 1)));
+        // segura a extensão um instante (peso) e volta firme para a guarda
+        const kr = U.clamp(k * 1.15 - 0.1, 0, 1);
+        p = lerpPose(ext, back, U.easeOut(kr));
       }
       if (m.anim === 'counterStance') p = lerpPose(p, ext, 1);
     } else {
@@ -179,7 +201,10 @@ FF.Anim = (function () {
             fl2: B.stance.fl2 - Math.max(0, Math.cos(ph)) * 26,
             bl1: B.stance.bl1 - s * 20,
             bl2: B.stance.bl2 - Math.max(0, -Math.cos(ph)) * 26,
-            lean: B.stance.lean + (st === 'walkF' ? 4 : -4),
+            lean: B.stance.lean + (st === 'walkF' ? 4 : -4) + Math.abs(Math.cos(ph)) * 2,
+            fa1: (B.stance.fa1 || 0) - s * 9,
+            ba1: (B.stance.ba1 || 0) + s * 9,
+            head: (B.stance.head || 0) - Math.abs(s) * 3,
           });
           break;
         }
@@ -204,23 +229,47 @@ FF.Anim = (function () {
         case 'dashB':
           p = over(B.stance, { lean: -16, fl1: 30, fl2: -50, bl1: -10, bl2: -20 });
           break;
+        case 'step': {
+          // passo lateral: abaixa, abre as pernas e gira o tronco
+          const k = Math.sin(U.clamp(t / 15, 0, 1) * Math.PI);
+          p = lerpPose(B.stance, over(B.crouch, { lean: 8, fl1: 34, fl2: -44, bl1: -26, bl2: -30, fa1: 40, ba1: 34 }), k * 0.75);
+          break;
+        }
         case 'blockstun':
           p = f.crouchBlock ? over(B.crouch, P.blockLow) : over(B.stance, P.block);
           break;
         case 'hitstun':
-          p = over(B.stance, f.hitHigh ? P.hitHigh : P.hitBody);
-          if (f.crouchHit) p = over(B.crouch, { lean: -6, head: -24 });
+          {
+            const hp = over(B.stance, f.hitHigh ? P.hitHigh : P.hitBody);
+            const kh = t < 3 ? 1 + 0.25 * Math.sin((t / 3) * Math.PI) : 1 - 0.45 * U.clamp((t - 3) / 16, 0, 1);
+            p = lerpPose(B.stance, hp, kh);
+            if (f.crouchHit) p = lerpPose(B.crouch, over(B.crouch, { lean: -6, head: -24 }), kh);
+          }
           break;
         case 'juggle':
           p = over(B.stance, P.air);
           p.rot = U.clamp(-30 - (f.vy > 0 ? f.vy * 3 : 0), -85, -20);
           break;
-        case 'knockdown':
-          p = over(B.stance, P.down);
+        case 'knockdown': {
+          const down = over(B.stance, P.down);
+          if (t < 10) {
+            const from = over(over(B.stance, P.air), { rot: -55 });
+            p = lerpPose(from, down, U.easeOutBack(t / 10, 1.2));
+          } else p = down;
           break;
+        }
         case 'wakeup': {
           const k = t / 18;
           p = k < 0.5 ? lerpPose(over(B.stance, P.down), B.crouch, k * 2) : lerpPose(B.crouch, B.stance, (k - 0.5) * 2);
+          break;
+        }
+        case 'caged': {
+          // preso na fumaça: curvado, tossindo, mão na boca
+          p = over(B.stance, P.dizzy);
+          p.lean = 24 + Math.abs(Math.sin(fc * 0.35)) * 12;
+          p.head = -10 + Math.sin(fc * 0.35) * 8;
+          p.fa1 = 70;
+          p.fa2 = 140;
           break;
         }
         case 'dizzy':
@@ -257,8 +306,16 @@ FF.Anim = (function () {
         default: {
           // idle com respiração
           const br = Math.sin(fc * (f.def.heavy ? 0.07 : 0.11));
-          p = over(B.stance, { lean: B.stance.lean + br * 2, fa1: B.stance.fa1 + br * 3, ba1: B.stance.ba1 + br * 2 });
-          if (f.blocking) p = over(B.stance, P.block);
+          const sw = Math.sin(fc * (f.def.heavy ? 0.045 : 0.06) + 1.3);
+          p = over(B.stance, {
+            lean: B.stance.lean + br * 2 + sw * 1.5,
+            fa1: B.stance.fa1 + br * 3, ba1: B.stance.ba1 + br * 2,
+            fa2: (B.stance.fa2 || 0) - br * 4, ba2: (B.stance.ba2 || 0) - br * 3,
+            fl2: (B.stance.fl2 || 0) - (br + 1) * 3, bl2: (B.stance.bl2 || 0) - (br + 1) * 3,
+            head: (B.stance.head || 0) + sw * 2,
+          });
+          const bw = f.blockW == null ? (f.blocking ? 1 : 0) : f.blockW;
+          if (bw > 0.01) p = lerpPose(p, over(B.stance, P.block), bw);
         }
       }
     }
@@ -300,6 +357,13 @@ FF.Anim = (function () {
     if (sup === 'rolamento') {
       if (f.rollPhase === 'uncurl') return lerpPose(over(B.stance, P.curl), B.stance, U.clamp(f.rollT / 14, 0, 1));
       return lerpPose(B.stance, over(B.stance, P.curl), U.clamp(t / 18, 0, 1));
+    }
+    if (sup === 'uber') {
+      // grita chamando o Vitor (acenando); quando ele chega, pega o celular e pede o carro
+      const wave = over(B.stance, P[f.def.look.win] || P.winA);
+      const phone = over(B.stance, P.drag);
+      if (t < 34) return lerpPose(B.stance, wave, U.clamp(t / 8, 0, 1));
+      return lerpPose(wave, phone, U.clamp((t - 34) / 8, 0, 1));
     }
     if (sup === 'fumada') {
       const st = B.stance;
@@ -438,7 +502,7 @@ FF.Anim = (function () {
 
   function palette(f, override) {
     const def = FF.Chars[f.id];
-    let c = Object.assign({}, def.colors, f.altColor ? def.alt : {});
+    let c = Object.assign({}, def.colors, f.altColor ? def.alt : {}, f.colors || {});
     if (f.pump > 0) {
       c.skin = mixHex(c.skin, '#E0604A', f.pump * 0.45);
       c.skinShade = mixHex(c.skinShade, '#A8352A', f.pump * 0.45);
@@ -791,7 +855,7 @@ FF.Anim = (function () {
 
   function drawHeadThiago(ctx, h, r, ang, c, face, f) {
     const t = f ? f.frameCount || 0 : 0;
-    const strong = f && (f.fumada > 0 || (f.state === 'super' && f.def && f.def.super === 'fumada'));
+    const strong = f && f.state === 'super' && f.def && f.def.super === 'fumada';
     ctx.save();
     ctx.translate(h.x, h.y);
     ctx.rotate((180 - ang) * D);
@@ -1296,6 +1360,18 @@ FF.Anim = (function () {
         ctx.fillRect(-24 + (i % 2) * 8, -58 + i * 10, w, 4);
       }
       ctx.restore();
+      ctx.restore();
+    } else if (f.prop === 'phone') {
+      ctx.save();
+      ctx.translate(J.fh.x + 4, J.fh.y - 14);
+      ctx.rotate(0.25);
+      ctx.fillStyle = '#15151C';
+      ctx.strokeStyle = OUT;
+      ctx.lineWidth = 3;
+      ctx.fillRect(-9, -18, 18, 36);
+      ctx.strokeRect(-9, -18, 18, 36);
+      ctx.fillStyle = '#7FE0FF';
+      ctx.fillRect(-6, -14, 12, 26);
       ctx.restore();
     } else if (f.prop === 'box') {
       ctx.save();

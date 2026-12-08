@@ -7,10 +7,13 @@ FF.Fighter = (function () {
   // estados em que o jogador tem controle livre
   const NEUTRAL = new Set(['idle', 'walkF', 'walkB', 'crouch']);
   // transições permitidas a partir de cada estado (o que não está aqui é bloqueado)
+  // quadros de mistura de pose ao entrar em cada estado (0 = troca seca, para impacto)
+  const BLEND = { hitstun: 0, juggle: 2, knockdown: 0, thrown: 0, attack: 2, super: 0, blockstun: 1, air: 4, jumpSquat: 2, land: 2, dashF: 3, dashB: 3, step: 3, throw: 2, dizzy: 6, win: 8, lose: 8, intro: 0, wakeup: 4 };
   const ALLOWED = {
     intro: ['idle', 'win', 'lose'],
     idle: '*', walkF: '*', walkB: '*', crouch: '*',
     jumpSquat: ['air', 'hitstun', 'juggle', 'thrown', 'blockstun', 'super', 'lose', 'win'],
+    step: ['idle', 'hitstun', 'juggle', 'thrown', 'blockstun', 'lose', 'win', 'attack', 'dizzy'],
     air: ['attack', 'land', 'juggle', 'blockstun', 'lose', 'win', 'hitstun'],
     land: '*',
     dashF: '*', dashB: '*',
@@ -20,18 +23,35 @@ FF.Fighter = (function () {
     juggle: ['juggle', 'knockdown', 'land', 'hitstun', 'lose', 'win'],
     knockdown: ['wakeup', 'lose', 'win'],
     wakeup: ['idle', 'crouch', 'lose', 'win'],
-    dizzy: ['hitstun', 'juggle', 'idle', 'thrown', 'lose', 'win', 'knockdown'],
+    dizzy: ['hitstun', 'juggle', 'idle', 'thrown', 'lose', 'win', 'knockdown', 'dizzy'],
     throw: ['idle', 'blockstun', 'hitstun', 'juggle', 'lose', 'win'],
     thrown: ['juggle', 'idle', 'blockstun', 'knockdown', 'lose', 'win'],
+    caged: ['idle', 'lose', 'win', 'knockdown'],
     super: ['idle', 'hitstun', 'juggle', 'lose', 'win', 'crouch', 'air'],
     win: ['intro', 'idle'],
     lose: ['intro', 'idle'],
   };
 
   class Fighter {
-    constructor(id, slot, battle, alt) {
+    constructor(id, slot, battle, alt, opts) {
       this.id = id;
       this.def = FF.Chars[id];
+      opts = opts || {};
+      this.boss = !!opts.boss;
+      this.colors = opts.colors || null;
+      if (opts.boss) {
+        // chefe: cópia corrompida do lutador, mais forte e mais resistente
+        const b = opts.boss;
+        this.def = Object.assign({}, this.def, {
+          hp: b.hp || 150,
+          defMul: (this.def.defMul || 1) * (b.defMul || 0.85),
+          stats: Object.assign({}, this.def.stats, { str: Math.min(110, this.def.stats.str + (b.str || 15)) }),
+          name: b.name || this.def.name,
+        });
+      }
+      if (opts.hpMul) this.def = Object.assign({}, this.def, { hp: Math.round(this.def.hp * opts.hpMul) });
+      this.breakers = 2;
+      this.z = 0;
       this.slot = slot;
       this.battle = battle;
       this.altColor = !!alt;
@@ -46,6 +66,13 @@ FF.Fighter = (function () {
     resetRound(x, facing) {
       this.x = x;
       this.y = 0;
+      this.z = 0;
+      this.vz = 0;
+      this.stepDir = 0;
+      this.chaseT = 0;
+      this.hazardCd = 0;
+      this.squash = 0;
+      this.vanish = 0;
       this.vx = 0;
       this.vy = 0;
       this.prevX = x;
@@ -72,11 +99,14 @@ FF.Fighter = (function () {
       this.dizzyT = 0;
       this.invulnT = 0;
       this.throwInvulnT = 0;
-      this.tadalas = 0;
-      this.fumada = 0;
+      this.caged = 0;    // preso na gaiola de fumaça (quadros)
+      this.smokeDot = 0; // intoxicado depois da gaiola (quadros)
       this.rolling = false;
       this.whip = null;
       this.tb = null;
+      this.uber = null;
+      this.smokeShot = null;
+      this.squash = 0;
       this.rollPhase = null;
       this.ballR = 0;
       this.rollAng = 0;
@@ -120,6 +150,22 @@ FF.Fighter = (function () {
       const allow = ALLOWED[this.state];
       if (!force && allow !== '*' && allow && !allow.includes(s)) return false;
       const prev = this.state;
+      if (prev === 'super' && s !== 'super' && (this.uber || this.smokeShot) && FF.Specials.abortSuper) FF.Specials.abortSuper(this);
+      // guarda a pose de onde está saindo para misturar com a nova (só visual)
+      const dur = BLEND[s] == null ? 5 : BLEND[s];
+      if (dur > 0 && FF.Anim && this.def) {
+        try {
+          this.blendFrom = FF.Anim.pose(this);
+          this.blendDur = dur;
+          this.blendT = dur;
+        } catch (e) {
+          this.blendT = 0;
+          if (!FF._poseWarned) {
+            FF._poseWarned = true;
+            console.warn('mistura de pose falhou ao entrar em', s, e);
+          }
+        }
+      } else this.blendT = 0;
       this.state = s;
       this.stateFrame = 0;
       if (s !== 'attack') {
@@ -156,7 +202,7 @@ FF.Fighter = (function () {
     isInvulnerable() {
       if (this.invulnT > 0) return true;
       const s = this.state;
-      if (s === 'knockdown' || s === 'wakeup' || s === 'thrown' || s === 'intro' || s === 'win' || s === 'lose') return true;
+      if (s === 'knockdown' || s === 'wakeup' || s === 'thrown' || s === 'caged' || s === 'intro' || s === 'win' || s === 'lose') return true;
       if (s === 'super' && this.superInvuln) return true;
       if (s === 'juggle' && this.juggleInvuln) return true;
       if (s === 'dashB' && this.stateFrame < this.def.dashB.invuln) return true;
@@ -209,7 +255,7 @@ FF.Fighter = (function () {
 
     // força efetiva (Hora da Fumada soma +10 de Força)
     strMul() {
-      const str = this.def.stats.str + (this.fumada > 0 ? 10 : 0);
+      const str = this.def.stats.str;
       return 0.75 + (str / 100) * 0.45;
     }
 
@@ -266,7 +312,7 @@ FF.Fighter = (function () {
         }
       }
       if (mode) return false;
-      this.buf = this.buf.filter((e) => !['grab', 'sec', 'sp1', 'sp2', 'sp3', 'sp4'].includes(e.b) || e.age < 2);
+      this.buf = this.buf.filter((e) => !['grab', 'sec', 'sp1', 'sp2', 'sp3', 'sp4', 'stIn', 'stOut'].includes(e.b) || e.age < 2);
       if (this.airborne) {
         if (this.airAttacks < 1) {
           const b = this.consume(['hp', 'hk', 'mp', 'mk', 'lp', 'lk']);
@@ -324,24 +370,9 @@ FF.Fighter = (function () {
 
     // ---------- ciclo por quadro ----------
     tickAlways() {
-      // contadores que avançam todo passo lógico (inclusive durante congelamentos):
-      // garante exatamente 5 s (300 passos a 60 Hz) para o Modo Tadalas
-      if (this.tadalas > 0) {
-        this.tadalas--;
-        this.battle.stats.tadalasFrames++;
-        if (this.tadalas === 0) FF.Specials.endTadalas(this);
-      }
-      // Hora da Fumada: perde 1 HP por segundo (1/60 por passo) durante 8 s
-      if (this.fumada > 0) {
-        this.fumada--;
-        this.battle.stats.fumadaFrames++;
-        if (this.hp > 1) {
-          const loss = Math.min(1 / 60, this.hp - 1);
-          this.hp -= loss;
-          this.battle.stats.fumadaLoss += loss;
-        }
-        if (this.fumada === 0) FF.Specials.endFumada(this);
-      }
+      // contadores que avançam todo passo lógico (inclusive durante congelamentos)
+      // Gaiola de Fumaça: 30 de vida em 4 s lá dentro, depois 2 por segundo por 6 s
+      if (this.caged > 0 || this.smokeDot > 0) FF.Specials.smokeTick(this);
     }
 
     update() {
@@ -351,9 +382,7 @@ FF.Fighter = (function () {
       if (this.flash > 0) this.flash--;
       const cur = this.input.cur();
       for (const b of cur.pressed) this.buf.push({ b, age: 0 });
-      // Modo Tadalas: músculos inflados
-      const pumpT = this.tadalas > 0 || (this.state === 'super' && this.id === 'marcelao' && this.superFrame > 50) ? 1 : 0;
-      this.pump += (pumpT - this.pump) * 0.15;
+      this.pump *= 0.85;
       // Marcus vira bola (Rolamento / Mini-Rolamento)
       const ballT = this.rolling ? 104 : this.state === 'attack' && this.move && this.move.ball && this.moveFrame >= this.move.ball[0] && this.moveFrame <= this.move.ball[1] ? 76 : 0;
       this.ballR = FF.approach(this.ballR, ballT, 0.35);
@@ -367,14 +396,20 @@ FF.Fighter = (function () {
       this.buf = this.buf.filter((e) => e.age <= this.def.buffer);
       if (this.invulnT > 0) this.invulnT--;
       if (this.throwInvulnT > 0) this.throwInvulnT--;
+      if (this.hazardCd > 0) this.hazardCd--;
+      if (this.chaseT > 0) this.chaseT--;
+      if (this.tryBreaker()) return;
+      if (this.tryChase()) return;
       if (!['hitstun', 'juggle', 'dizzy'].includes(this.state)) this.stun = Math.max(0, this.stun - 0.12);
       this.prevX = this.x;
       const fn = this['st_' + this.state];
       if (fn) fn.call(this);
       this.physics();
       this.stateFrame++;
+      if (this.blendT > 0) this.blendT--;
+      this.blockW = (this.blockW || 0) + ((this.blocking ? 1 : 0) - (this.blockW || 0)) * 0.4;
       // rastro de movimento
-      const trailing = this.state === 'dashF' || this.state === 'dashB' || (this.state === 'attack' && this.move && this.move.kind !== 'normal') || this.tadalas > 0 || this.fumada > 0;
+      const trailing = this.state === 'dashF' || this.state === 'dashB' || (this.state === 'attack' && this.move && this.move.kind !== 'normal');
       if (trailing && this.frameCount % 2 === 0) {
         this.trail.push({ x: this.x, y: this.y, facing: this.facing, pose: FF.Anim.pose(this), life: 8 });
       }
@@ -393,6 +428,11 @@ FF.Fighter = (function () {
       if (this.tryActions()) return;
       const d = inp.dir(this.facing);
       this.blocking = (d === 4 || d === 1) && this.threatened();
+      const stp = this.consume(['stIn', 'stOut']);
+      if (stp) {
+        this.startStep(stp === 'stIn' ? 1 : -1);
+        return;
+      }
       const dash = inp.dash(this.facing);
       if (dash === 'F') {
         this.setState('dashF');
@@ -443,6 +483,87 @@ FF.Fighter = (function () {
     st_walkF() { this.neutral(); }
     st_walkB() { this.neutral(); }
     st_crouch() { this.neutral(); }
+
+    // ---------- passo lateral (desvia em profundidade) ----------
+    startStep(dir) {
+      this.battle.stats.steps = (this.battle.stats.steps || 0) + 1;
+      this.setState('step', true);
+      this.stepDir = dir;
+      this.vx = 0;
+      FF.Audio.sfx('dash', 0.8);
+      this.battle.fx.dust(this.x, 0, 5, 0);
+    }
+    st_step() {
+      const n = 15;
+      const k = this.stateFrame / n;
+      const sp = 11 + (this.def.stats.spd - 60) * 0.08;
+      this.vz = this.stepDir * sp * Math.pow(Math.max(0, 1 - k), 1.15);
+      this.vx *= 0.6;
+      if (this.stateFrame >= n) {
+        this.vz = 0;
+        // ataque logo depois do passo sai pela lateral (rastreia)
+        this.stepOut = 10;
+        this.setState('idle', true);
+      }
+    }
+    // ---------- quebra-combo: agarrão no meio do combo, gasta 1/3 da barra ----------
+    tryBreaker() {
+      const B = this.battle;
+      if (!B.rounds.fighting || B.finisher) return false;
+      if (this.state !== 'hitstun' && this.state !== 'juggle') return false;
+      if (this.comboHits < 2 || this.breakers <= 0 || this.meter < 34 || this.hp <= 0) return false;
+      if (!this.consume(['grab']) && !this.chord('lp', 'lk')) return false;
+      const o = this.opp;
+      this.breakers--;
+      this.meter -= 34;
+      this.invulnT = 24;
+      this.juggleInvuln = true;
+      this.hitstun = 0;
+      const away = Math.sign(this.x - o.x) || -this.facing;
+      if (this.airborne) {
+        this.vy = Math.min(this.vy, -6);
+        this.vx = away * 8;
+        this.juggleKD = false;
+      } else {
+        this.setState('idle', true);
+      }
+      o.setState(o.airborne ? 'juggle' : 'hitstun', true);
+      o.hitstun = 26;
+      o.vx = -away * 16;
+      if (o.airborne) {
+        o.vy = -8;
+        o.juggleKD = false;
+      }
+      B.cam.shake(18);
+      B.fx.flash = 5;
+      B.fx.ring(this.x, this.y - this.def.height * 0.5, '#7FD8FF', 260);
+      B.message('QUEBRA-COMBO!', this.slot, 'callout', 70);
+      FF.Audio.sfx('counter');
+      this.comboHits = 0;
+      return true;
+    }
+    // ---------- perseguição aérea: lançou o rival? aperte ↑ e pule atrás ----------
+    tryChase() {
+      if (this.chaseT <= 0 || this.airborne) return false;
+      const o = this.opp;
+      if (o.state !== 'juggle' || !o.airborne) return false;
+      if (!['attack', 'land', 'idle', 'walkF', 'walkB', 'crouch'].includes(this.state)) return false;
+      if (this.input.dir(this.facing) < 7) return false;
+      this.chaseT = 0;
+      this.battle.stats.chases = (this.battle.stats.chases || 0) + 1;
+      this.setState('air', true);
+      this.airborne = true;
+      this.airAttacks = -2; // o combo aéreo ganha golpes extras
+      this.airChain = -2;
+      this.vy = -31;
+      const dx = o.x - this.x;
+      this.vx = U.clamp(dx / 24, -14, 14);
+      o.floatT = Math.max(o.floatT || 0, 22);
+      this.battle.fx.dust(this.x, 0, 8);
+      this.battle.message('COMBATE AÉREO', this.slot, 'side', 50);
+      FF.Audio.sfx('jump');
+      return true;
+    }
 
     st_jumpSquat() {
       if (this.stateFrame >= this.def.jumpSquat) {
@@ -615,6 +736,17 @@ FF.Fighter = (function () {
       FF.Specials.throwUpdate(this);
     }
     st_thrown() {}
+    st_caged() {
+      this.vx = 0;
+      if (this.airborne) {
+        this.vy += this.def.gravity;
+        this.y = Math.min(0, this.y + this.vy);
+        if (this.y >= 0) {
+          this.airborne = false;
+          this.vy = 0;
+        }
+      }
+    }
     st_super() {
       FF.Specials.superUpdate(this);
     }
@@ -631,9 +763,11 @@ FF.Fighter = (function () {
     // ---------- física ----------
     physics() {
       if (this.state === 'thrown') return;
+      if (this.vz) this.z += this.vz;
+      if (this.stepOut > 0) this.stepOut--;
       if (this.airborne) {
         let g = this.def.gravity;
-        if (this.state === 'juggle') g *= 0.92;
+        if (this.state === 'juggle') g *= this.opp.airborne && this.opp.state !== 'juggle' ? 0.74 : 0.92; // combate aéreo: o rival flutua mais
         this.vy += g;
         if (this.floatT > 0) {
           this.floatT--;

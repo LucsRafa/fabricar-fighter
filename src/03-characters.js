@@ -138,16 +138,16 @@ FF.Chars = (function () {
     build: 'muscle', sleeves: 'none', heavy: true,
     look: { trail: '#FF6A78', glow: 'rgba(232,50,60,0.10)', meter: ['#FFC531', '#E8323C'], intro: 'introM', win: 'winM', nameColor: '#FF6A78' },
     role: 'Força bruta',
-    ai: { superMaxDist: 520, superMinHp: 0, superMaxHp: 100, lowHpAny: 45 },
-    super: 'tadalas',
-    superName: 'Modo Tadalas',
-    superDesc: 'Toma o Tadalas fictício e fica invulnerável por exatamente 5 segundos. Nenhum golpe tira vida ou interrompe.',
+    ai: { superMaxDist: 1100, superMinHp: 0, superMaxHp: 100, lowHpAny: 45 },
+    super: 'uber',
+    superName: 'Chama o Uber',
+    superDesc: 'Liga pro Vitor, os dois embarcam num Uber e passam por cima do rival 4 vezes (7 de dano cada, 28 no total). Pega a tela toda; quem estiver no alto do pulo escapa.',
     secondaryName: 'Soco Blindado (I+K)',
     voice: { pitch: 0.45, rate: 0.95 },
     lines: {
       intro: 'Aqui é força bruta!',
-      super: 'AGORA NINGUÉM ME SEGURA!',
-      ready: 'Ativar os Tadalas!',
+      super: 'VITOR, CHAMA O UBER!',
+      ready: 'Já pedi o Uber.',
       hit: 'Respeita os cinquenta!',
       win: 'Nem inteligência artificial me derruba!',
     },
@@ -224,10 +224,10 @@ FF.Chars = (function () {
     portraitTint: '#7A5BA8',
     build: 'chubby', sleeves: 'short', heavy: false,
     look: { trail: '#C9CEDB', glow: 'rgba(136,146,191,0.14)', meter: ['#C9CEDB', '#8892BF'], intro: 'introT', win: 'winT', nameColor: '#B9C0E8' },
-    ai: { superMaxDist: 600, superMinHp: 30, superMaxHp: 100 },
+    ai: { superMaxDist: 1000, superMinHp: 0, superMaxHp: 100 },
     super: 'fumada',
-    superName: 'Hora da Fumada',
-    superDesc: 'Puxa um tragão: +10 de Força por 8 segundos, mas perde 1 de vida por segundo (8 no total).',
+    superName: 'Gaiola de Fumaça',
+    superDesc: 'Acende o cigarro e sopra uma nuvem no rival: ele fica 4 s preso numa gaiola de fumaça perdendo 30 de vida e, ao sair, perde mais 2 por segundo por 6 s.',
     secondaryName: 'Echo na Cara (I+K)',
     voice: { pitch: 0.75, rate: 0.92 },
     lines: {
@@ -620,5 +620,16 @@ FF.Chars = (function () {
     return null;
   }
 
-  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo'] };
+  // ---------------- VITOR (apoio do Marcelão, não é jogável) ----------------
+  const vitor = Object.assign({}, tom, {
+    id: 'vitor',
+    name: 'VITOR',
+    title: 'Motorista de confiança do Marcelão',
+    npc: true,
+    colors: { main: '#1F8A5B', shade: '#146140', light: '#7FE0B0', pants: '#2F4F86', pantsShade: '#21375E', skin: '#E3B48F', skinShade: '#C08E6C', hair: '#1E1612', accent: '#F3F6FF', shoe: '#F3F6FF', shoeAccent: '#1C1C22' },
+    eyeColor: null,
+    lines: { intro: 'Bora!', super: 'Bora!', ready: 'Bora!', hit: 'Ei!', win: 'Cinco estrelas!' },
+  });
+
+  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, vitor, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo'] };
 })();

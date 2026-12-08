@@ -57,7 +57,7 @@ FF.UI = (function () {
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.fillRect(x - 20, y + 4, bw + 40, 6);
     ctx.restore();
-    const ring = f.tadalas > 0 ? '#FFC531' : f.sleeping > 0 ? '#7CFF8A' : f.fumada > 0 ? '#C9CEDB' : pct < 0.25 && pct > 0 ? '#FF6A6A' : null;
+    const ring = f.sleeping > 0 ? '#7CFF8A' : f.caged > 0 || f.smokeDot > 0 ? '#C9CEDB' : pct < 0.25 && pct > 0 ? '#FF6A6A' : null;
     if (ring) {
       ctx.save();
       ctx.globalAlpha = 0.55 + Math.sin(B.time * 0.12) * 0.25;
@@ -145,13 +145,30 @@ FF.UI = (function () {
       size: ready ? 30 : 24, align: side === 0 ? 'left' : 'right', color: ready ? (Math.sin(B.time * 0.075) > 0 ? '#FFC531' : '#FFE7A3') : '#C9CEF5', lw: 6,
     });
     T(ctx, f.def.superName, side === 0 ? x + bw : x, y - 26, { size: 18, font: FF.FONT_UI, weight: '700', align: side === 0 ? 'right' : 'left', color: '#8C93C9', lw: 5 });
+    // quebra-combos restantes (losangos ao lado da barra; acendem com 34% de barra)
+    {
+      const can = f.meter >= 34;
+      for (let i = 0; i < 2; i++) {
+        const cx = side === 0 ? x + bw + 34 + i * 30 : x - 34 - i * 30, cy = y + bh / 2;
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = i < f.breakers ? (can ? '#4DF3E8' : '#2E6E78') : '#241A48';
+        ctx.strokeStyle = '#1A1033';
+        ctx.lineWidth = 3;
+        ctx.fillRect(-9, -9, 18, 18);
+        ctx.strokeRect(-9, -9, 18, 18);
+        ctx.restore();
+      }
+    }
     // indicador de habilidade ativa
     let active = null;
-    if (f.tadalas > 0) active = { text: `MODO TADALAS  ${(f.tadalas / 60).toFixed(1)}s`, color: '#FFC531' };
+    if (f.caged > 0) active = { text: `PRESO NA FUMAÇA  ${(f.caged / 60).toFixed(1)}s · −30 HP`, color: '#E6E9F2' };
+    else if (f.smokeDot > 0) active = { text: `INTOXICADO  ${(f.smokeDot / 60).toFixed(1)}s · −2 HP/s`, color: '#C9CEDB' };
+    else if (f.uber) active = { text: `CHAMA O UBER  ${f.uber.passes}/4`, color: '#FFC531' };
     else if (f.tb) active = { text: `SAQUE DE TAMBORÉU  ${f.tb.hits}/8`, color: '#E3F27A' };
     else if (f.whip) active = { text: `CHICOTE DO PRAZO  ${f.whip.hits}/6`, color: '#A9C8F5' };
     else if (f.rolling) active = { text: `ROLAMENTO  ${f.rollHits || 0}/3`, color: '#9EC1FF' };
-    else if (f.fumada > 0) active = { text: `FUMADA ${(f.fumada / 60).toFixed(1)}s · +10 ATQ · −1 HP/s`, color: '#C9CEDB' };
     else if (f.sleeping > 0) active = { text: `TESTER CULPOSO  +${f.healed.toFixed(0)} HP`, color: '#7CFF8A' };
     else if (B.standOf(f)) active = { text: 'CLADIIO ONLINE', color: '#4DF3E8' };
     else if (f.state === 'super') active = { text: f.def.superName.toUpperCase(), color: '#F3F6FF' };
@@ -292,7 +309,7 @@ FF.UI = (function () {
     // histórico de comandos (P1)
     T(ctx, 'Histórico de comandos', x + 20, y + 380, { size: 20, font: FF.FONT_UI, weight: '700', align: 'left', color: '#4DF3E8', lw: 0 });
     const arrows = { 1: '↙', 2: '↓', 3: '↘', 4: '←', 5: '•', 6: '→', 7: '↖', 8: '↑', 9: '↗' };
-    const names = { lp: 'SL', mp: 'SM', hp: 'SF', lk: 'CL', mk: 'CM', hk: 'CF', grab: 'AGR', sec: 'SEC', sup: 'DEF', sp1: 'E1', sp2: 'E2', sp3: 'E3', sp4: 'E4' };
+    const names = { lp: 'SL', mp: 'SM', hp: 'SF', lk: 'CL', mk: 'CM', hk: 'CF', grab: 'AGR', sec: 'SEC', sup: 'DEF', sp1: 'E1', sp2: 'E2', sp3: 'E3', sp4: 'E4', stIn: 'P↑', stOut: 'P↓' };
     const log = B.inputs[0].log;
     for (let i = 0; i < Math.min(8, log.length); i++) {
       const e = log[i];
