@@ -7,18 +7,8 @@ FF.Combat = (function () {
   const Col = FF.Col;
   const METER = { light: 4, medium: 6, heavy: 8 };
   const MAXD = FF.W - 150; // distância máxima entre lutadores (cabem na tela)
-  const Z_REACH = 72; // diferença de profundidade que um golpe reto ainda pega
-  // golpes que acompanham o rival que deu passo lateral
-  const tracks = (f) => {
-    const m = f.move;
-    if (!m) return false;
-    if (m.track || f.stepOut > 0) return true;
-    return m.kind !== 'normal' && m.hits.some((h) => h.height === 'low');
-  };
-  const limits = (B) => (B && B.arena ? [B.arena.lo, B.arena.hi] : [70, FF.STAGE_W - 70]);
 
   const C = {};
-  C.Z_REACH = Z_REACH;
 
   C.step = function (B) {
     const [a, b] = B.f;
@@ -38,12 +28,12 @@ FF.Combat = (function () {
   // ---------- empurrar caixas de corpo ----------
   C.separate = function (a, b) {
     if (a.state === 'thrown' || b.state === 'thrown') return;
-    if (Math.abs(a.z - b.z) > 90) return;
+    if (a.held || b.held) return; // Ed na mão do robô do GLPI
     const pa = Col.pushbox(a), pb = Col.pushbox(b);
     if (!Col.overlap(pa, pb)) return;
     const ov = Math.min(pa.x + pa.w - pb.x, pb.x + pb.w - pa.x);
     let dir = Math.sign(a.x - b.x) || (a.facing > 0 ? -1 : 1);
-    const [minX, maxX] = limits(a.battle);
+    const minX = 70, maxX = FF.STAGE_W - 70;
     let ma = (ov / 2) * dir, mb = (-ov / 2) * dir;
     if ((a.x + ma < minX) || (a.x + ma > maxX)) { mb -= ma; ma = 0; }
     if ((b.x + mb < minX) || (b.x + mb > maxX)) { ma -= mb; mb = 0; }
@@ -52,13 +42,10 @@ FF.Combat = (function () {
   };
 
   C.bounds = function (B) {
-    const [minX, maxX] = limits(B);
+    const minX = 70, maxX = FF.STAGE_W - 70;
     const [a, b] = B.f;
-    for (const f of B.f) {
-      const hitWall = f.x < minX || f.x > maxX;
-      f.x = U.clamp(f.x, minX, maxX);
-      if (hitWall) C.wallSlam(B, f);
-    }
+    for (const f of B.f) if (!f.held) f.x = U.clamp(f.x, minX, maxX);
+    if (a.held || b.held) return;
     const dist = Math.abs(a.x - b.x);
     if (dist > MAXD) {
       for (const f of B.f) {
@@ -73,30 +60,7 @@ FF.Combat = (function () {
       }
     }
   };
-  C.atWall = (f) => {
-    const [lo, hi] = limits(f.battle);
-    return f.x <= lo + 2 || f.x >= hi - 2;
-  };
-
-  // lutador arremessado contra o muro: quica e, se for um perigo, sofre o efeito da arena
-  C.wallSlam = function (B, f) {
-    const flying = f.state === 'juggle' || (f.state === 'hitstun' && Math.abs(f.vx) > 9);
-    if (!flying || Math.abs(f.vx) < 4) return;
-    const hz = B.arena ? B.arena.hazardAt(f) : null;
-    if (hz && f.hazardCd <= 0 && B.rounds.fighting && !B.finisher) {
-      f.hazardCd = 90;
-      B.onHazard(f, hz);
-      return;
-    }
-    if (f.state === 'juggle' && Math.abs(f.vx) > 6) {
-      // quique na parede
-      f.vx = -f.vx * 0.35;
-      f.vy = Math.min(f.vy, -5);
-      B.cam.shake(10);
-      B.fx.dust(f.x, f.y, 8);
-      FF.Audio.sfx('land', 0.9);
-    }
-  };
+  C.atWall = (f) => f.x <= 72 || f.x >= FF.STAGE_W - 72;
 
   // ---------- projéteis ----------
   C.projectiles = function (B) {
@@ -119,7 +83,6 @@ FF.Combat = (function () {
       if (p.dead) continue;
       const def = p.owner.opp;
       if (def.isInvulnerable()) continue;
-      if (Math.abs((p.z || 0) - def.z) > Z_REACH - 8) continue; // passo lateral desvia de projétil
       const pb = p.box();
       const hurt = Col.hurtboxes(def).find((h) => Col.overlap(pb, h));
       if (!hurt) continue;
@@ -147,10 +110,16 @@ FF.Combat = (function () {
     const dist = Math.abs(def.x - att.x) - FF.Chars[def.id].width * 0.5;
     const inFront = Math.sign(def.x - att.x) === att.facing || Math.abs(def.x - att.x) < 20;
     if (dist > m.range * 0.7 || !inFront) return;
-    if (Math.abs(att.z - def.z) > 90) return;
     if (!def.isThrowable()) return;
     att.throwDone = true;
     const B = att.battle;
+    if (def.tadalas > 0) {
+      // Modo Tadalas: agarrão não faz efeito
+      B.fx.text(def.x, def.y - def.def.height - 30, 'IMUNE', '#FFC531', 46, 50);
+      FF.Audio.sfx('imune');
+      att.hitstop = 8;
+      return;
+    }
     if (def.state === 'attack' && def.move && (def.move.kind === 'throw') && def.curFrame >= def.move.startup && def.curFrame <= def.move.startup + 2) {
       C.tech(att, def);
       return;
@@ -175,7 +144,6 @@ FF.Combat = (function () {
   C.findStrike = function (att, def) {
     if (att.state !== 'attack' || !att.move || !att.move.hits.length) return null;
     if (def.isInvulnerable()) return null;
-    if (Math.abs(att.z - def.z) > Z_REACH && !tracks(att)) return null; // errou de lado
     const hbs = Col.hitboxes(att);
     if (!hbs.length) return null;
     const hurts = Col.hurtboxes(def);
@@ -226,6 +194,15 @@ FF.Combat = (function () {
     const B = att.battle;
     opts = opts || {};
     att.hitConfirmed = att.hitConfirmed || !opts.proj;
+    // invulnerabilidade do Modo Tadalas: nada de dano, nada de interrupção
+    if (def.tadalas > 0) {
+      if (!opts.proj) att.hitstop = Math.max(att.hitstop, 6);
+      B.fx.text(pt.x, pt.y - 30, 'IMUNE', '#FFC531', 40, 40);
+      B.fx.spark(pt.x, pt.y, att.facing, '#FFC531', 6, 0.7);
+      FF.Audio.sfx('imune', 0.8);
+      B.stats.immuneHits++;
+      return 'immune';
+    }
     // armadura (Ombrada / Soco Blindado)
     if (def.state === 'attack' && def.move && def.move.armor && def.armorLeft > 0 && def.curFrame >= def.move.armor[0] && def.curFrame <= def.move.armor[1]) {
       def.armorLeft--;
@@ -316,10 +293,6 @@ FF.Combat = (function () {
       def.juggleKD = def.juggleKD || hit.level === 'heavy' || hit.knockdown || (att.move && att.move.kind === 'special');
       if (def.juggleCount >= FF.JUGGLE_LIMIT) def.juggleInvuln = true;
     } else if (hit.launch) {
-      if (!opts.proj && !att.airborne) {
-        att.chaseT = 26;
-        att.chaseAsked = false;
-      } // ↑ agora pula atrás (combate aéreo)
       def.setState('juggle', true);
       def.airborne = true;
       def.y = -2;
@@ -351,14 +324,14 @@ FF.Combat = (function () {
     def.gainMeter(3);
     // efeitos
     const heavy = hit.level === 'heavy';
-    const kind = /^kick/.test(hit.sfx || '') ? 'kick' : 'punch';
-    B.fx.impact(pt.x, pt.y, att.facing, hit.level, kind);
+    B.fx.spark(pt.x, pt.y, att.facing, heavy ? '#FFC531' : '#FFFFFF', heavy ? 16 : 9, heavy ? 1.3 : 0.9);
     if (counter) {
       B.fx.spark(pt.x, pt.y, att.facing, '#E8323C', 12, 1.4);
       B.message('COUNTER', att.slot);
       FF.Audio.sfx('counter');
     }
-    B.cam.shake((heavy ? 15 : hit.level === 'medium' ? 8 : 4) * (kind === 'kick' ? 1.15 : 1));
+    B.cam.shake(heavy ? 14 : hit.level === 'medium' ? 7 : 3);
+    if (heavy) B.fx.flash = 3;
     FF.Audio.sfx(hit.sfx || 'punchM');
     B.hype = Math.min(1, B.hype + (heavy ? 0.25 : 0.1));
     if (B.training) B.fx.text(pt.x, pt.y - 50, dmg.toFixed(1), '#F3F6FF', 28, 40);
@@ -374,11 +347,6 @@ FF.Combat = (function () {
 
   C.damage = function (def, dmg, chip) {
     const B = def.battle;
-    if (B.finisher) {
-      // fechamento: o perdedor já perdeu; os golpes só contam para a nota
-      def.hp = 0.001;
-      return;
-    }
     if (B.training && B.trainingOpts.infiniteLife) {
       def.hp = Math.max(1, def.hp - dmg);
       return;

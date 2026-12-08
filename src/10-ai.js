@@ -47,7 +47,7 @@ FF.AI = (function () {
         low: o.state === 'attack' && m && m.hits.length && m.hits[0].height === 'low',
         overhead: o.state === 'attack' && m && m.hits.length && m.hits[0].height === 'overhead',
         grab: o.state === 'attack' && m && (m.kind === 'throw' || m.kind === 'cmdgrab'),
-        crouch: o.isCrouching(), knock: o.state === 'knockdown' || o.state === 'wakeup',
+        tadalas: o.tadalas, crouch: o.isCrouching(), knock: o.state === 'knockdown' || o.state === 'wakeup',
         dizzy: o.state === 'dizzy',
       });
       if (this.snaps.length > 40) this.snaps.shift();
@@ -74,33 +74,6 @@ FF.AI = (function () {
       const B = f.battle;
       this.snapshot();
       this.out = {};
-      // fechamento: quem perdeu não age; quem venceu encadeia e fecha com o definitivo
-      const fin = B.finisher;
-      if (fin) {
-        if (fin.l === f || fin.phase !== 'play') {
-          this.queue.length = 0;
-          return;
-        }
-        const want = { easy: 2, normal: 4, hard: 7 }[this.level] || 4;
-        if ((fin.chain >= want || fin.left < 40) && fin.t > 30) {
-          this.queue.length = 0;
-          if (fin.t % 2 === 0) this.out = { sup: true };
-          return;
-        }
-      }
-      // quebra-combo no meio de um combo longo
-      if ((f.state === 'hitstun' || f.state === 'juggle') && f.comboHits >= 3 && f.meter >= 34 && f.breakers > 0 && B.rounds.fighting && !fin && U.chance(0.03 * this.L.combo)) {
-        this.out = { grab: true };
-        return;
-      }
-      // lançou o rival: pula atrás para o combate aéreo
-      if (f.chaseT > 0 && !f.chaseAsked && f.opp.state === 'juggle' && !f.airborne && !fin) {
-        f.chaseAsked = U.chance(this.L.combo * 0.6) ? 'go' : 'no'; // decide uma vez só por lançamento
-        if (f.chaseAsked === 'go') {
-        this.queue.length = 0;
-        this.push([{ d: 8, n: 18 }, { d: 5, n: 6 }, { d: 5, n: 2, b: ['mp'] }, { d: 5, n: 7 }, { d: 5, n: 2, b: ['mk'] }, { d: 5, n: 7 }, { d: 5, n: 2, b: ['hp'] }, { d: 5, n: 6 }]);
-        }
-      }
       if (!B.rounds.fighting || f.state === 'super') {
         this.queue.length = 0;
         return;
@@ -158,11 +131,6 @@ FF.AI = (function () {
       // ameaça: projétil
       const proj = B.projectiles.find((q) => q.owner !== f && Math.sign(q.vx) === Math.sign(f.x - q.x) && Math.abs(q.x - f.x) < 520);
       if (proj) {
-        // arena 3D: passo lateral desvia do projétil
-        if (U.chance(0.4 * L.block)) {
-          this.push([{ d: 5, n: 2, b: [U.choice(['stIn', 'stOut'])] }, { d: 5, n: 16 }]);
-          return;
-        }
         if (U.chance(L.block)) {
           if (U.chance(0.35 * L.combo)) this.push([{ d: 9, n: 4 }]);
           else {
@@ -174,12 +142,12 @@ FF.AI = (function () {
       }
       // ameaça: Cladiio em campo
       const st = B.standOf(o);
-      if (st) {
+      if (st && f.tadalas <= 0) {
         if (U.chance(0.5)) this.push([{ d: 4, n: 10 }]);
         return;
       }
-      // Marcelão chamando o Uber: Andinho tenta fugir (o carro varre a tela, mas quem pula alto escapa)
-      if (p.state === 'super' && p.uber && !p.uber.caught && isA) {
+      // Modo Tadalas do rival: Andinho foge
+      if (p.tadalas > 0 && isA) {
         const r = Math.random();
         if (r < 0.35) this.push([{ d: 7, n: 4 }]);
         else if (r < 0.6 && !B.projectiles.some((q) => q.owner === f)) this.push(this.motion('qcf', 'lp'));
@@ -187,10 +155,6 @@ FF.AI = (function () {
         return;
       }
       // defesa contra ataques
-      if (p.attacking && dist > 180 && dist < 420 && !p.grab && U.chance(0.18 * L.block)) {
-        this.push([{ d: 5, n: 2, b: [U.choice(['stIn', 'stOut'])] }, { d: 5, n: 12 }]);
-        return;
-      }
       if (p.attacking && dist < 400 && U.chance(L.block)) {
         if (p.grab && dist < 220) {
           if (U.chance(L.combo)) this.push([{ d: 5, n: 2, b: ['lp', 'lk'] }]);
@@ -208,10 +172,11 @@ FF.AI = (function () {
         return;
       }
       // especial definitivo
-      if (f.meter >= 100 && U.chance(L.superUse * 0.35)) {
+      if (f.meter >= 100 && f.tadalas <= 0 && U.chance(L.superUse * 0.35)) {
         const ai = f.def.ai || {};
         let ok = dist <= (ai.superMaxDist || 9999) && dist >= (ai.superMinDist || 0) && f.hp >= (ai.superMinHp || 0) && f.hp <= (ai.superMaxHp || 999);
         if (ai.lowHpAny && f.hp < ai.lowHpAny) ok = true;
+        if (p.tadalas > 0 && f.def.super !== 'tester' && f.def.super !== 'tadalas') ok = false;
         if (ok) {
           this.push([{ d: 5, n: 3, b: ['hp', 'hk'] }]);
           return;
@@ -226,7 +191,8 @@ FF.AI = (function () {
         this.combo(true);
         return;
       }
-      const aggr = L.aggr;
+      // Marcelão em Modo Tadalas: avança sem medo
+      const aggr = f.tadalas > 0 ? 0.95 : L.aggr;
       const r = Math.random();
       if (dist > 640) {
         if (r < 0.3 && !B.projectiles.some((q) => q.owner === f)) this.push(this.motion('qcf', U.choice(['lp', 'mp', 'hp'])));

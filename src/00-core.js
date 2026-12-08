@@ -21,11 +21,6 @@ FF.U = {
   easeOut: (t) => 1 - Math.pow(1 - t, 3),
   easeIn: (t) => t * t * t,
   easeInOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
-  // passa um pouco do alvo e volta (golpes com "estalo")
-  easeOutBack: (t, s) => {
-    const c1 = s == null ? 1.70158 : s, c3 = c1 + 1;
-    return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
-  },
   D2R: Math.PI / 180,
 };
 
@@ -42,7 +37,6 @@ FF.approach = (cur, target, k) => (cur == null ? target : cur + (target - cur) *
 
 FF.FONT_D = '"Bungee", Impact, "Arial Black", sans-serif';
 FF.FONT_UI = '"Chakra Petch", "Trebuchet MS", Arial, sans-serif';
-FF.FONT_T = '"Cinzel", "Trajan Pro", Georgia, serif'; // títulos entalhados dos menus
 
 FF.C = {
   night: '#12163A',

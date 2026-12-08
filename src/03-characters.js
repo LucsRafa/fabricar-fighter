@@ -138,16 +138,16 @@ FF.Chars = (function () {
     build: 'muscle', sleeves: 'none', heavy: true,
     look: { trail: '#FF6A78', glow: 'rgba(232,50,60,0.10)', meter: ['#FFC531', '#E8323C'], intro: 'introM', win: 'winM', nameColor: '#FF6A78' },
     role: 'Força bruta',
-    ai: { superMaxDist: 1100, superMinHp: 0, superMaxHp: 100, lowHpAny: 45 },
-    super: 'uber',
-    superName: 'Chama o Uber',
-    superDesc: 'Liga pro Vitor, os dois embarcam num Uber e passam por cima do rival 4 vezes (7 de dano cada, 28 no total). Pega a tela toda; quem estiver no alto do pulo escapa.',
+    ai: { superMaxDist: 520, superMinHp: 0, superMaxHp: 100, lowHpAny: 45 },
+    super: 'tadalas',
+    superName: 'Modo Tadalas',
+    superDesc: 'Toma o Tadalas fictício e fica invulnerável por exatamente 5 segundos. Nenhum golpe tira vida ou interrompe.',
     secondaryName: 'Soco Blindado (I+K)',
     voice: { pitch: 0.45, rate: 0.95 },
     lines: {
       intro: 'Aqui é força bruta!',
-      super: 'VITOR, CHAMA O UBER!',
-      ready: 'Já pedi o Uber.',
+      super: 'AGORA NINGUÉM ME SEGURA!',
+      ready: 'Ativar os Tadalas!',
       hit: 'Respeita os cinquenta!',
       win: 'Nem inteligência artificial me derruba!',
     },
@@ -224,10 +224,10 @@ FF.Chars = (function () {
     portraitTint: '#7A5BA8',
     build: 'chubby', sleeves: 'short', heavy: false,
     look: { trail: '#C9CEDB', glow: 'rgba(136,146,191,0.14)', meter: ['#C9CEDB', '#8892BF'], intro: 'introT', win: 'winT', nameColor: '#B9C0E8' },
-    ai: { superMaxDist: 1000, superMinHp: 0, superMaxHp: 100 },
+    ai: { superMaxDist: 600, superMinHp: 30, superMaxHp: 100 },
     super: 'fumada',
-    superName: 'Gaiola de Fumaça',
-    superDesc: 'Acende o cigarro e sopra uma nuvem no rival: ele fica 4 s preso numa gaiola de fumaça perdendo 30 de vida e, ao sair, perde mais 2 por segundo por 6 s.',
+    superName: 'Hora da Fumada',
+    superDesc: 'Puxa um tragão: +10 de Força por 8 segundos, mas perde 1 de vida por segundo (8 no total).',
     secondaryName: 'Echo na Cara (I+K)',
     voice: { pitch: 0.75, rate: 0.92 },
     lines: {
@@ -367,8 +367,50 @@ FF.Chars = (function () {
   };
   rodolfo.moves = Object.assign({}, scaleMoves(BASE, 1.14, 1.16, { light: 1, medium: 2, heavy: 2 }), { throw: Object.assign({}, THROW, { range: 170 }) });
 
+  // ---------------- ED "BISCOITO" (analista de TI) ----------------
+  const ed = {
+    id: 'ed',
+    name: 'ED',
+    title: 'Analista de TI movido a biscoito: abre chamado no GLPI entre uma bolacha e outra',
+    role: 'Analista de TI',
+    nick: 'Biscoito',
+    stats: { str: 72, spd: 76, def: 70, int: 90 },
+    hp: 100,
+    dims: { thigh: 74, shin: 72, torso: 112, upper: 58, fore: 56, head: 33, neck: 12, hipW: 30, chest: 94, waist: 80, limbW: [28, 24, 34, 29] },
+    width: 90, height: 340,
+    walkF: 6.3, walkB: 5.1, jumpV: -26.6, jumpX: 7.8, gravity: 1.4, jumpSquat: 3,
+    dashF: { frames: 16, speed: 22 }, dashB: { frames: 19, speed: 19, invuln: 7 },
+    buffer: 7, stunMax: 60,
+    colors: { main: '#F2F4F8', shade: '#C4CAD6', light: '#FFFFFF', pants: '#2F3442', pantsShade: '#20242F', skin: '#7A4A2C', skinShade: '#5A331E', hair: '#16100D', accent: '#2C6BD8', shoe: '#1C1C22', shoeAccent: '#8A8F9C' },
+    alt: { main: '#3E6FD8', shade: '#2C54A8', light: '#A9C8F5', pants: '#3B3F4E', pantsShade: '#2A2D38' },
+    eyeColor: '#4A2C1C',
+    portraitTint: '#2C6BD8',
+    build: 'slim', sleeves: 'long', heavy: false,
+    look: { trail: '#8FD0FF', glow: 'rgba(62,168,255,0.14)', meter: ['#8FD0FF', '#2C6BD8'], intro: 'introE', win: 'winE', nameColor: '#8FD0FF' },
+    ai: { superMaxDist: 1600, superMinHp: 0, superMaxHp: 100 },
+    super: 'glpi',
+    superName: 'Chamado no GLPI',
+    superDesc: 'Come uma Oreo e invoca o robô do GLPI, que agarra o Ed pelos pés e usa ele de espada: 4 golpes de 6 (24 no total).',
+    secondaryName: 'Chamado Fechado (I+K)',
+    voice: { pitch: 0.92, rate: 1.05 },
+    lines: {
+      intro: 'Peraí, deixa eu terminar o biscoito.',
+      super: 'GLPI, ABRE CHAMADO!',
+      ready: 'Só mais um biscoitinho...',
+      hit: 'Ei, derrubou meu biscoito!',
+      win: 'Chamado encerrado. Cadê o biscoito?',
+    },
+    specialList: [
+      { id: 'fila', key: 'sp4', motion: [4, 1, 2, 3, 6], win: 26, btn: 'any', label: 'Meia-lua + ataque', name: 'Fila de Chamados' },
+      { id: 'acucar', strong: true, key: 'sp2', motion: [6, 2, 3], win: 18, btn: 'p', label: 'Frente, baixo, diagonal + soco', name: 'Pico de Açúcar' },
+      { id: 'biscoito', proj: true, key: 'sp1', motion: [2, 3, 6], win: 18, btn: 'p', label: '¼ lua p/ frente + soco', name: 'Biscoito Voador' },
+      { id: 'escalonar', key: 'sp3', motion: [2, 1, 4], win: 18, btn: 'k', label: '¼ lua p/ trás + chute', name: 'Escalonamento N2' },
+    ],
+  };
+  ed.moves = Object.assign({}, scaleMoves(BASE, 1.02, 1.02, { light: 0, medium: 1, heavy: 1 }), { throw: Object.assign({}, THROW, { range: 152 }) });
+
   // multiplicadores de dano a partir dos atributos
-  [andinho, marcelao, jailson, thiago, marcus, tom, rodolfo].forEach((c) => {
+  [andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed].forEach((c) => {
     c.strMul = 0.75 + (c.stats.str / 100) * 0.45;
     c.defMul = 1.2 - (c.stats.def / 100) * 0.45;
   });
@@ -441,6 +483,41 @@ FF.Chars = (function () {
             name: 'Raquetada no Bug', anim: 'armorPunch', kind: 'special', level: 'heavy', startup: 15, total: 42, cancel: 'super', racket: true,
             armor: [3, 14], armorHits: 1,
             hits: [{ f0: 15, f1: 18, box: [30, -350, 175, 90], dmg: 10, level: 'heavy', height: 'mid', hitstun: 24, blockstun: 17, push: 18, hitstop: 12, stun: 13, kbBig: true, sfx: 'punchH' }],
+          };
+      }
+      return null;
+    }
+    if (charId === 'ed') {
+      switch (id) {
+        case 'biscoito':
+          return {
+            name: 'Biscoito Voador', anim: 'cast', kind: 'special', level: 'medium', startup: 11, total: 36, hits: [], cancel: null, oreo: true,
+            spawn: { f: 11, type: 'cookie', speed: S(s, 12, 15, 18), dmg: 6, level: 'medium', w: 70, h: 70, y: -262, x: 80 },
+          };
+        case 'acucar':
+          return {
+            name: 'Pico de Açúcar', anim: 'rising', kind: 'special', level: 'heavy', startup: 4, total: 30, untilLand: true, landRec: 14, cancel: 'super',
+            invuln: [0, S(s, 4, 6, 8)],
+            vel: [{ f0: 3, f1: 3, vx: S(s, 3, 4, 5), vy: S(s, -17, -20, -23) }],
+            hits: [{ f0: 4, f1: 12, box: [-6, -364, 106, 194], dmg: S(s, 10, 11, 12), level: 'heavy', height: 'mid', hitstun: 24, blockstun: 16, push: 6, hitstop: 10, stun: 10, launch: true, sfx: 'punchH' }],
+          };
+        case 'escalonar':
+          return {
+            name: 'Escalonamento N2', anim: 'slide', kind: 'special', level: 'medium', startup: 8, total: 40, cancel: null,
+            vel: [{ f0: 6, f1: 22, vx: S(s, 13, 16, 19) }],
+            hits: [{ f0: 8, f1: 22, box: [6, -66, 152, 60], dmg: 7, level: 'medium', height: 'low', hitstun: 20, blockstun: 12, push: 10, hitstop: 8, stun: 8, knockdown: s === 'h', sfx: 'kickM' }],
+          };
+        case 'fila': {
+          const hits = [];
+          for (let i = 0; i < 5; i++)
+            hits.push({ f0: 8 + i * 4, f1: 9 + i * 4, box: [26, -292, 140, 112], dmg: S(s, 2, 2.2, 2.4), level: i === 4 ? 'heavy' : 'light', height: 'mid', hitstun: i === 4 ? 22 : 15, blockstun: 9, push: i === 4 ? 14 : 2, hitstop: i === 4 ? 9 : 4, stun: 3, sfx: 'punchL' });
+          return { name: 'Fila de Chamados', anim: 'flurry', kind: 'special', level: 'medium', startup: 8, total: 48, hits, cancel: 'super' };
+        }
+        case 'secondary':
+          return {
+            name: 'Chamado Fechado', anim: 'armorPunch', kind: 'special', level: 'heavy', startup: 15, total: 42, cancel: 'super',
+            armor: [3, 14], armorHits: 1,
+            hits: [{ f0: 15, f1: 18, box: [30, -312, 162, 80], dmg: 10, level: 'heavy', height: 'mid', hitstun: 24, blockstun: 17, push: 18, hitstop: 12, stun: 13, kbBig: true, sfx: 'punchH' }],
           };
       }
       return null;
@@ -620,16 +697,5 @@ FF.Chars = (function () {
     return null;
   }
 
-  // ---------------- VITOR (apoio do Marcelão, não é jogável) ----------------
-  const vitor = Object.assign({}, tom, {
-    id: 'vitor',
-    name: 'VITOR',
-    title: 'Motorista de confiança do Marcelão',
-    npc: true,
-    colors: { main: '#1F8A5B', shade: '#146140', light: '#7FE0B0', pants: '#2F4F86', pantsShade: '#21375E', skin: '#E3B48F', skinShade: '#C08E6C', hair: '#1E1612', accent: '#F3F6FF', shoe: '#F3F6FF', shoeAccent: '#1C1C22' },
-    eyeColor: null,
-    lines: { intro: 'Bora!', super: 'Bora!', ready: 'Bora!', hit: 'Ei!', win: 'Cinco estrelas!' },
-  });
-
-  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, vitor, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo'] };
+  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo', 'ed'] };
 })();

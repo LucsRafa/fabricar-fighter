@@ -29,38 +29,6 @@ FF.FX = (function () {
       }
       this.rings.push({ x, y, r: 10, vr: 9 * power, life: 12, max: 12, color, w: 7 });
     }
-    // impacto de soco/chute: núcleo que estoura, linhas radiais, onda de choque e rastro do golpe
-    // level: light | medium | heavy · kind: punch | kick
-    impact(x, y, dir, level, kind) {
-      const L = level === 'heavy' ? 2 : level === 'medium' ? 1 : 0;
-      const kick = kind === 'kick';
-      const hot = kick ? '#FF8A3D' : '#FFC531';
-      const lite = FF.reduced;
-      // rastro do membro que golpeou (soco reto, chute em arco)
-      if (!lite) this.add({ t: 'smear', x, y, vx: 0, vy: 0, life: 7 + L, max: 7 + L, color: hot, dir, kick, L, g: 0 });
-      // núcleo: estrela branca que abre e some em poucos quadros
-      this.add({ t: 'burst', x, y, vx: 0, vy: 0, life: 6 + L * 2, max: 6 + L * 2, r: 30 + L * 20, color: hot, spin: U.rand(0, Math.PI), pts: kick ? 6 : 8, g: 0 });
-      // linhas de velocidade em volta do ponto
-      const n = lite ? 4 : 7 + L * 4;
-      for (let i = 0; i < n; i++) {
-        const a = (i / n) * Math.PI * 2 + U.rand(-0.18, 0.18);
-        const sp = U.rand(15, 24) * (1 + L * 0.35);
-        this.add({ t: 'streak', x: x + Math.cos(a) * 14, y: y + Math.sin(a) * 14, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 7 + L * 2, max: 7 + L * 2, color: i % 2 ? hot : '#FFFFFF', w: 2.5 + L * 1.2, g: 0 });
-      }
-      // faíscas jogadas na direção do golpe
-      for (let i = 0; i < (lite ? 3 : 5 + L * 5); i++) {
-        const a = (dir > 0 ? 0 : Math.PI) + U.rand(-0.8, 0.8) + (kick ? U.rand(-0.4, 0.1) : 0);
-        const s = U.rand(8, 20) * (1 + L * 0.3);
-        this.add({ t: 'streak', x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, life: U.randi(12, 20), max: 20, color: i % 3 ? hot : '#FFFFFF', w: U.rand(2, 4), g: 0.45 });
-      }
-      // onda de choque (achatada no chute, que pega de lado)
-      this.rings.push({ x, y, r: 14, vr: 9 + L * 5, life: 11 + L * 3, max: 11 + L * 3, color: hot, w: 5 + L * 3, sy: kick ? 0.6 : 1 });
-      if (L === 2 && !lite) {
-        this.rings.push({ x, y, r: 6, vr: 20, life: 14, max: 14, color: '#FFFFFF', w: 3 });
-        this.flash = Math.max(this.flash, 3);
-        this.flashColor = '#FFF4D6';
-      }
-    }
     blockSpark(x, y, dir) {
       for (let i = 0; i < 10; i++) {
         const a = (dir > 0 ? Math.PI : 0) + U.rand(-0.9, 0.9);
@@ -141,8 +109,7 @@ FF.FX = (function () {
             ctx.lineTo(r.x + Math.cos(a) * r.r, r.y + Math.sin(a) * r.r * 1.6);
           }
           ctx.closePath();
-        } else if (r.sy) ctx.ellipse(r.x, r.y, r.r, r.r * r.sy, 0, 0, Math.PI * 2);
-        else ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+        } else ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
         ctx.stroke();
       }
       for (const p of this.parts) {
@@ -156,60 +123,6 @@ FF.FX = (function () {
           ctx.moveTo(p.x, p.y);
           ctx.lineTo(p.x - p.vx * 2.2, p.y - p.vy * 2.2);
           ctx.stroke();
-        } else if (p.t === 'burst') {
-          // estrela de impacto: cor quente por fora, branco por dentro, somando luz
-          const k = 1 - a;
-          const rr = p.r * (0.55 + k * 0.75);
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.globalAlpha = a;
-          for (const [col, sc] of [[p.color, 1], ['#FFFFFF', 0.55]]) {
-            ctx.fillStyle = col;
-            ctx.beginPath();
-            for (let i = 0; i < p.pts * 2; i++) {
-              const an = p.spin + (Math.PI / p.pts) * i;
-              const q = (i % 2 ? rr * 0.32 : rr * (i % 4 === 0 ? 1 : 0.78)) * sc;
-              ctx.lineTo(p.x + Math.cos(an) * q, p.y + Math.sin(an) * q);
-            }
-            ctx.closePath();
-            ctx.fill();
-          }
-          ctx.globalCompositeOperation = 'source-over';
-        } else if (p.t === 'smear') {
-          // rastro do golpe: soco = cunha reta vindo de trás; chute = arco varrendo de baixo
-          ctx.globalCompositeOperation = 'lighter';
-          const d = p.dir, L = p.L;
-          if (!p.kick) {
-            const len = 110 + L * 40, w = 12 + L * 7;
-            for (const [col, sc, al] of [[p.color, 1, 0.55], ['#FFFFFF', 0.45, 0.8]]) {
-              ctx.globalAlpha = a * al;
-              ctx.fillStyle = col;
-              ctx.beginPath();
-              ctx.moveTo(p.x - d * len, p.y + 2);
-              ctx.lineTo(p.x - d * 8, p.y - w * sc);
-              ctx.lineTo(p.x + d * 6, p.y);
-              ctx.lineTo(p.x - d * 8, p.y + w * sc);
-              ctx.closePath();
-              ctx.fill();
-            }
-          } else {
-            // chute circular: o pé passa por cima, de trás para a frente, e termina no ponto de impacto
-            const R = 110 + L * 25;
-            const cx = p.x - d * R * 0.45, cy = p.y + R * 0.88;
-            const end = Math.atan2(p.y - cy, p.x - cx);
-            const start = end - 1.35 * d;
-            ctx.lineCap = 'round';
-            // três passadas: o fim do arco (onde o pé está) é mais grosso e mais claro
-            for (const [k0, wd, al, col] of [[0, 6, 0.35, p.color], [0.4, 16 + L * 6, 0.55, p.color], [0.72, 26 + L * 8, 0.9, p.color], [0.8, 7 + L * 2, 0.9, '#FFFFFF']]) {
-              const s0 = start + (end - start) * k0;
-              ctx.strokeStyle = col;
-              ctx.globalAlpha = a * al;
-              ctx.lineWidth = wd;
-              ctx.beginPath();
-              ctx.arc(cx, cy, R, Math.min(s0, end), Math.max(s0, end));
-              ctx.stroke();
-            }
-          }
-          ctx.globalCompositeOperation = 'source-over';
         } else if (p.t === 'dot' || p.t === 'flame') {
           ctx.fillStyle = p.color;
           ctx.beginPath();
@@ -264,12 +177,9 @@ FF.FX = (function () {
       let target = (f1.x + f2.x) / 2;
       if (this.focus != null) target = U.lerp(target, this.focus, 0.6);
       const half = FF.W / 2 / this.zoom;
-      // limites do eixo atual (a arena 3D gira; sem arena vale o palco 2D)
-      const lo = this.lo != null ? this.lo - 70 : 0, hi = this.hi != null ? this.hi + 70 : FF.STAGE_W;
-      const clampX = (v) => (hi - lo > half * 2 ? U.clamp(v, lo + half, hi - half) : (lo + hi) / 2);
-      target = clampX(target);
+      target = U.clamp(target, half, FF.STAGE_W - half);
       this.x += (target - this.x) * 0.16;
-      this.x = clampX(this.x);
+      this.x = U.clamp(this.x, half, FF.STAGE_W - half);
       this.zoom += (this.tZoom - this.zoom) * 0.12;
       if (this.shakeAmp > 0.3) {
         this.sx = U.rand(-1, 1) * this.shakeAmp;

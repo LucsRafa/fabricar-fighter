@@ -29,8 +29,6 @@ FF.Anim = (function () {
     crouch: BASE.andinho.crouch,
     jump: BASE.andinho.jump,
   };
-  // Vitor (apoio) usa o corpo e as poses do Tom
-  Object.defineProperty(BASE, 'vitor', { get: () => BASE.tom, enumerable: false });
   BASE.tom = {
     stance: { lean: 5, head: -2, fa1: 52, fa2: 104, ba1: 32, ba2: 112, fl1: 22, fl2: -20, bl1: -20, bl2: -12, rot: 0 },
     crouch: BASE.andinho.crouch,
@@ -38,6 +36,11 @@ FF.Anim = (function () {
   };
   BASE.rodolfo = {
     stance: { lean: 4, head: -4, fa1: 42, fa2: 100, ba1: 24, ba2: 96, fl1: 22, fl2: -18, bl1: -22, bl2: -10, rot: 0 },
+    crouch: BASE.andinho.crouch,
+    jump: BASE.andinho.jump,
+  };
+  BASE.ed = {
+    stance: { lean: 6, head: -2, fa1: 50, fa2: 104, ba1: 30, ba2: 112, fl1: 22, fl2: -20, bl1: -20, bl2: -12, rot: 0 },
     crouch: BASE.andinho.crouch,
     jump: BASE.andinho.jump,
   };
@@ -107,6 +110,10 @@ FF.Anim = (function () {
     winTom: { fa1: 92, fa2: 2, ba1: 30, ba2: 120, lean: 4, head: -6, fl1: 18, fl2: -10, bl1: -16, bl2: -6 },
     whipUp: { fa1: 166, fa2: 34, ba1: 30, ba2: 100, lean: -8, head: -6 },
     whipCrack: { fa1: 96, fa2: 0, ba1: 20, ba2: 90, lean: 22, fl1: 34, bl1: -36 },
+    eat: { fa1: 128, fa2: 150, ba1: 30, ba2: 104, lean: 0, head: -6 },
+    introE: { fa1: 128, fa2: 150, ba1: 30, ba2: 104, lean: 0, head: -6 },
+    winE: { fa1: 150, fa2: 30, ba1: 30, ba2: 112, lean: -4, head: -10, fl1: 18, fl2: -10, bl1: -16, bl2: -6 },
+    heldSword: { lean: 0, head: 0, fa1: 178, fa2: 0, ba1: 182, ba2: 0, fl1: 2, fl2: 0, bl1: -2, bl2: 0, rot: 0 },
     introR: { fa1: 150, fa2: 40, ba1: 24, ba2: 96, lean: -4, head: -8 },
     winR: { fa1: 164, fa2: 8, ba1: 34, ba2: 110, lean: -6, head: -12, fl1: 18, fl2: -10, bl1: -16, bl2: -6 },
     serveCock: { fa1: 150, fa2: 128, ba1: 150, ba2: 10, lean: -12, head: -10 },
@@ -130,12 +137,7 @@ FF.Anim = (function () {
     const o = {};
     for (const k of KEYS) {
       const va = a[k] == null ? 0 : a[k];
-      let vb = b[k] == null ? va : b[k];
-      // giro do corpo: vai pelo caminho mais curto (depois de uma cambalhota)
-      if (k === 'rot') {
-        let d = (((vb - va) % 360) + 540) % 360 - 180;
-        vb = va + d;
-      }
+      const vb = b[k] == null ? va : b[k];
       o[k] = va + (vb - va) * t;
     }
     return o;
@@ -143,17 +145,7 @@ FF.Anim = (function () {
   const over = (a, b) => Object.assign({}, a, b);
 
   // ---------- pose atual do lutador ----------
-  // mistura suave com a pose anterior quando o estado troca (o lutador guarda
-  // blendFrom/blendT/blendDur em setState); impactos não misturam, para não amolecer
   function pose(f) {
-    const p = rawPose(f);
-    if (f.blendT > 0 && f.blendFrom && f.blendDur > 0) {
-      const k = 1 - f.blendT / f.blendDur;
-      return lerpPose(f.blendFrom, p, U.easeOut(U.clamp(k, 0, 1)));
-    }
-    return p;
-  }
-  function rawPose(f) {
     const B = BASE[f.id];
     const st = f.state;
     const t = f.stateFrame;
@@ -175,19 +167,14 @@ FF.Anim = (function () {
       const hit1 = m.hits.length ? m.hits[m.hits.length - 1].f1 : m.startup + 5;
       if (fr < hit0) {
         const k = fr / Math.max(1, hit0);
-        // carrega (recua além da pose de preparo) e dispara
-        p = k < 0.6 ? lerpPose(base, wind, U.easeOut(k / 0.6) * 1.12) : lerpPose(wind, ext, U.easeIn((k - 0.6) / 0.4));
+        p = k < 0.6 ? lerpPose(base, wind, U.easeOut(k / 0.6)) : lerpPose(wind, ext, U.easeIn((k - 0.6) / 0.4));
       } else if (fr <= hit1 || m.untilLand) {
-        // estalo: passa um pouco da extensão nos primeiros quadros do golpe ativo
-        const ka = U.clamp((fr - hit0 + 1) / 4, 0, 1);
-        p = ka < 1 ? lerpPose(wind, ext, U.easeOutBack(ka, 2.2)) : ext;
+        p = ext;
         if (m.untilLand && f.vy > 4) p = lerpPose(ext, B.jump, 0.5);
       } else {
         const k = (fr - hit1) / Math.max(1, m.total - hit1);
         const back = f.airborne ? B.jump : m.anim.startsWith('c') || m.anim === 'sweep' ? B.crouch : B.stance;
-        // segura a extensão um instante (peso) e volta firme para a guarda
-        const kr = U.clamp(k * 1.15 - 0.1, 0, 1);
-        p = lerpPose(ext, back, U.easeOut(kr));
+        p = lerpPose(ext, back, U.easeInOut(U.clamp(k, 0, 1)));
       }
       if (m.anim === 'counterStance') p = lerpPose(p, ext, 1);
     } else {
@@ -201,10 +188,7 @@ FF.Anim = (function () {
             fl2: B.stance.fl2 - Math.max(0, Math.cos(ph)) * 26,
             bl1: B.stance.bl1 - s * 20,
             bl2: B.stance.bl2 - Math.max(0, -Math.cos(ph)) * 26,
-            lean: B.stance.lean + (st === 'walkF' ? 4 : -4) + Math.abs(Math.cos(ph)) * 2,
-            fa1: (B.stance.fa1 || 0) - s * 9,
-            ba1: (B.stance.ba1 || 0) + s * 9,
-            head: (B.stance.head || 0) - Math.abs(s) * 3,
+            lean: B.stance.lean + (st === 'walkF' ? 4 : -4),
           });
           break;
         }
@@ -229,47 +213,23 @@ FF.Anim = (function () {
         case 'dashB':
           p = over(B.stance, { lean: -16, fl1: 30, fl2: -50, bl1: -10, bl2: -20 });
           break;
-        case 'step': {
-          // passo lateral: abaixa, abre as pernas e gira o tronco
-          const k = Math.sin(U.clamp(t / 15, 0, 1) * Math.PI);
-          p = lerpPose(B.stance, over(B.crouch, { lean: 8, fl1: 34, fl2: -44, bl1: -26, bl2: -30, fa1: 40, ba1: 34 }), k * 0.75);
-          break;
-        }
         case 'blockstun':
           p = f.crouchBlock ? over(B.crouch, P.blockLow) : over(B.stance, P.block);
           break;
         case 'hitstun':
-          {
-            const hp = over(B.stance, f.hitHigh ? P.hitHigh : P.hitBody);
-            const kh = t < 3 ? 1 + 0.25 * Math.sin((t / 3) * Math.PI) : 1 - 0.45 * U.clamp((t - 3) / 16, 0, 1);
-            p = lerpPose(B.stance, hp, kh);
-            if (f.crouchHit) p = lerpPose(B.crouch, over(B.crouch, { lean: -6, head: -24 }), kh);
-          }
+          p = over(B.stance, f.hitHigh ? P.hitHigh : P.hitBody);
+          if (f.crouchHit) p = over(B.crouch, { lean: -6, head: -24 });
           break;
         case 'juggle':
           p = over(B.stance, P.air);
           p.rot = U.clamp(-30 - (f.vy > 0 ? f.vy * 3 : 0), -85, -20);
           break;
-        case 'knockdown': {
-          const down = over(B.stance, P.down);
-          if (t < 10) {
-            const from = over(over(B.stance, P.air), { rot: -55 });
-            p = lerpPose(from, down, U.easeOutBack(t / 10, 1.2));
-          } else p = down;
+        case 'knockdown':
+          p = over(B.stance, P.down);
           break;
-        }
         case 'wakeup': {
           const k = t / 18;
           p = k < 0.5 ? lerpPose(over(B.stance, P.down), B.crouch, k * 2) : lerpPose(B.crouch, B.stance, (k - 0.5) * 2);
-          break;
-        }
-        case 'caged': {
-          // preso na fumaça: curvado, tossindo, mão na boca
-          p = over(B.stance, P.dizzy);
-          p.lean = 24 + Math.abs(Math.sin(fc * 0.35)) * 12;
-          p.head = -10 + Math.sin(fc * 0.35) * 8;
-          p.fa1 = 70;
-          p.fa2 = 140;
           break;
         }
         case 'dizzy':
@@ -306,16 +266,8 @@ FF.Anim = (function () {
         default: {
           // idle com respiração
           const br = Math.sin(fc * (f.def.heavy ? 0.07 : 0.11));
-          const sw = Math.sin(fc * (f.def.heavy ? 0.045 : 0.06) + 1.3);
-          p = over(B.stance, {
-            lean: B.stance.lean + br * 2 + sw * 1.5,
-            fa1: B.stance.fa1 + br * 3, ba1: B.stance.ba1 + br * 2,
-            fa2: (B.stance.fa2 || 0) - br * 4, ba2: (B.stance.ba2 || 0) - br * 3,
-            fl2: (B.stance.fl2 || 0) - (br + 1) * 3, bl2: (B.stance.bl2 || 0) - (br + 1) * 3,
-            head: (B.stance.head || 0) + sw * 2,
-          });
-          const bw = f.blockW == null ? (f.blocking ? 1 : 0) : f.blockW;
-          if (bw > 0.01) p = lerpPose(p, over(B.stance, P.block), bw);
+          p = over(B.stance, { lean: B.stance.lean + br * 2, fa1: B.stance.fa1 + br * 3, ba1: B.stance.ba1 + br * 2 });
+          if (f.blocking) p = over(B.stance, P.block);
         }
       }
     }
@@ -346,6 +298,15 @@ FF.Anim = (function () {
       if (f.whip && f.whip.lash > 0) return over(B.stance, P.whipCrack);
       return lerpPose(B.stance, over(B.stance, P.whipUp), U.clamp(t / 14, 0, 1));
     }
+    if (sup === 'glpi') {
+      // segurado pelo robô: duro como uma espada, girando junto com o braço dele
+      if (f.held) return Object.assign({}, P.heldSword, { rot: f.heldRot || 0 });
+      const eat = over(B.stance, P.eat);
+      eat.head += Math.sin(t * 0.7) * 5;
+      eat.fa2 += Math.sin(t * 0.7) * 6;
+      if (t < 40) return lerpPose(B.stance, eat, U.clamp(t / 8, 0, 1));
+      return lerpPose(eat, B.stance, U.clamp((t - 40) / 10, 0, 1));
+    }
     if (sup === 'tamboreu') {
       const tb = f.tb;
       const cock = over(B.stance, P.serveCock);
@@ -357,13 +318,6 @@ FF.Anim = (function () {
     if (sup === 'rolamento') {
       if (f.rollPhase === 'uncurl') return lerpPose(over(B.stance, P.curl), B.stance, U.clamp(f.rollT / 14, 0, 1));
       return lerpPose(B.stance, over(B.stance, P.curl), U.clamp(t / 18, 0, 1));
-    }
-    if (sup === 'uber') {
-      // grita chamando o Vitor (acenando); quando ele chega, pega o celular e pede o carro
-      const wave = over(B.stance, P[f.def.look.win] || P.winA);
-      const phone = over(B.stance, P.drag);
-      if (t < 34) return lerpPose(B.stance, wave, U.clamp(t / 8, 0, 1));
-      return lerpPose(wave, phone, U.clamp((t - 34) / 8, 0, 1));
     }
     if (sup === 'fumada') {
       const st = B.stance;
@@ -502,7 +456,7 @@ FF.Anim = (function () {
 
   function palette(f, override) {
     const def = FF.Chars[f.id];
-    let c = Object.assign({}, def.colors, f.altColor ? def.alt : {}, f.colors || {});
+    let c = Object.assign({}, def.colors, f.altColor ? def.alt : {});
     if (f.pump > 0) {
       c.skin = mixHex(c.skin, '#E0604A', f.pump * 0.45);
       c.skinShade = mixHex(c.skinShade, '#A8352A', f.pump * 0.45);
@@ -855,7 +809,7 @@ FF.Anim = (function () {
 
   function drawHeadThiago(ctx, h, r, ang, c, face, f) {
     const t = f ? f.frameCount || 0 : 0;
-    const strong = f && f.state === 'super' && f.def && f.def.super === 'fumada';
+    const strong = f && (f.fumada > 0 || (f.state === 'super' && f.def && f.def.super === 'fumada'));
     ctx.save();
     ctx.translate(h.x, h.y);
     ctx.rotate((180 - ang) * D);
@@ -1131,6 +1085,97 @@ FF.Anim = (function () {
     ctx.restore();
   }
 
+  function drawHeadEd(ctx, h, r, ang, c, face) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate((180 - ang) * D);
+    // rosto redondo
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.0, r * 1.04, 0, 0, Math.PI * 2);
+    ctx.fillStyle = c.skin;
+    ctx.fill();
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    circle(ctx, { x: -r * 0.14, y: r * 0.04 }, r * 0.23, c.skinShade, 3);
+    // cabelo crespo curtinho (rente), de cima até a nuca
+    ctx.beginPath();
+    ctx.moveTo(r * 0.74, -r * 0.62);
+    ctx.quadraticCurveTo(r * 0.3, -r * 1.16, -r * 0.4, -r * 1.0);
+    ctx.quadraticCurveTo(-r * 1.08, -r * 0.7, -r * 0.98, r * 0.12);
+    ctx.lineTo(-r * 0.62, r * 0.02);
+    ctx.quadraticCurveTo(-r * 0.66, -r * 0.56, -r * 0.08, -r * 0.74);
+    ctx.quadraticCurveTo(r * 0.4, -r * 0.84, r * 0.74, -r * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = c.hair;
+    ctx.fill();
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    // barba cheia e aparada + bigode
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.04, r * 0.14);
+    ctx.quadraticCurveTo(-r * 0.02, r * 0.9, r * 0.46, r * 1.0);
+    ctx.quadraticCurveTo(r * 0.92, r * 0.96, r * 1.0, r * 0.46);
+    ctx.lineTo(r * 0.86, r * 0.4);
+    ctx.quadraticCurveTo(r * 0.64, r * 0.58, r * 0.44, r * 0.42);
+    ctx.quadraticCurveTo(r * 0.2, r * 0.44, r * 0.12, r * 0.14);
+    ctx.closePath();
+    ctx.fillStyle = c.hair;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(r * 0.5, r * 0.34);
+    ctx.quadraticCurveTo(r * 0.76, r * 0.24, r * 1.0, r * 0.36);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = c.hair;
+    ctx.stroke();
+    // boca: sorrisão com dentes
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 2.5;
+    if (face === 'shout' || face === 'hurt' || face === 'shock') {
+      ctx.beginPath();
+      ctx.ellipse(r * 0.74, r * 0.56, r * 0.15, r * 0.14, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#5A1020';
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.moveTo(r * 0.5, r * 0.48);
+      ctx.quadraticCurveTo(r * 0.74, r * 0.74, r * 0.98, r * 0.48);
+      ctx.closePath();
+      ctx.fillStyle = '#F7F4EE';
+      ctx.fill();
+      ctx.stroke();
+    }
+    // nariz
+    ctx.beginPath();
+    ctx.moveTo(r * 0.92, -r * 0.05);
+    ctx.quadraticCurveTo(r * 1.16, r * 0.18, r * 0.9, r * 0.27);
+    ctx.stroke();
+    // sobrancelha e olho
+    ctx.strokeStyle = c.hair;
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.4, -r * 0.36);
+    ctx.lineTo(r * 0.88, -r * 0.32);
+    ctx.stroke();
+    if (face === 'hurt') {
+      ctx.strokeStyle = OUT;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(r * 0.52, -r * 0.22); ctx.lineTo(r * 0.72, -r * 0.02);
+      ctx.moveTo(r * 0.72, -r * 0.22); ctx.lineTo(r * 0.52, -r * 0.02);
+      ctx.stroke();
+    } else {
+      circle(ctx, { x: r * 0.64, y: -r * 0.12 }, r * (face === 'shock' ? 0.17 : 0.13), '#FFFFFF', 2.5);
+      ctx.fillStyle = '#2A1810';
+      ctx.beginPath();
+      ctx.arc(r * 0.7, -r * 0.12, r * 0.07, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function drawHeadRodolfo(ctx, h, r, ang, c, face) {
     ctx.save();
     ctx.translate(h.x, h.y);
@@ -1275,6 +1320,7 @@ FF.Anim = (function () {
   }
 
   const HEADS = {
+    ed: drawHeadEd,
     rodolfo: drawHeadRodolfo,
     tom: drawHeadTom,
     marcus: drawHeadMarcus,
@@ -1334,7 +1380,31 @@ FF.Anim = (function () {
     ctx.restore();
   }
 
+  // Ed com a Oreo na mão: no super, no Biscoito Voador, na entrada e na vitória
+  function hasOreo(f) {
+    if (f.id !== 'ed') return false;
+    if (f.prop === 'oreo') return true;
+    if (f.state === 'attack' && f.move && f.move.oreo && f.stateFrame < 11) return true;
+    return f.state === 'intro' || f.state === 'win';
+  }
+  function drawOreo(ctx, x, y) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.3);
+    for (const [dy, col] of [[5, '#231816'], [0, '#F3EFE6'], [-5, '#231816']]) {
+      ctx.beginPath();
+      ctx.ellipse(0, dy, 17, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.strokeStyle = OUT;
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function drawProp(ctx, f, J, c) {
+    if (hasOreo(f)) drawOreo(ctx, J.fh.x + 6, J.fh.y - 10);
     if (hasRacket(f)) {
       const rp = racketPos(J);
       drawRacket(ctx, rp.x, rp.y, rp.ang, 1.2);
@@ -1360,18 +1430,6 @@ FF.Anim = (function () {
         ctx.fillRect(-24 + (i % 2) * 8, -58 + i * 10, w, 4);
       }
       ctx.restore();
-      ctx.restore();
-    } else if (f.prop === 'phone') {
-      ctx.save();
-      ctx.translate(J.fh.x + 4, J.fh.y - 14);
-      ctx.rotate(0.25);
-      ctx.fillStyle = '#15151C';
-      ctx.strokeStyle = OUT;
-      ctx.lineWidth = 3;
-      ctx.fillRect(-9, -18, 18, 36);
-      ctx.strokeRect(-9, -18, 18, 36);
-      ctx.fillStyle = '#7FE0FF';
-      ctx.fillRect(-6, -14, 12, 26);
       ctx.restore();
     } else if (f.prop === 'box') {
       ctx.save();
@@ -1409,7 +1467,7 @@ FF.Anim = (function () {
     const J = solve(dm, p);
     const pump = 1 + (f.pump || 0) * 0.3;
     const [uw, fw, tw, sw] = dm.limbW;
-    const ground = f.airborne || f.state === 'juggle' || f.state === 'thrown' ? standHeight(f.id) : J.low;
+    const ground = f.held || f.airborne || f.state === 'juggle' || f.state === 'thrown' ? standHeight(f.id) : J.low;
     ctx.save();
     ctx.translate(0, -ground);
     const isM = def.build === 'muscle';
@@ -1490,12 +1548,12 @@ FF.Anim = (function () {
       ctx.textBaseline = 'middle';
       ctx.fillText('QA', 0, 1);
       ctx.restore();
-    } else if (f.id === 'tom') {
-      seg(ctx, J.neck, J.head, 14, c.skin);
+    } else if (f.id === 'tom' || f.id === 'ed') {
+      seg(ctx, J.neck, J.head, f.id === 'ed' ? 17 : 14, c.skin);
       const tp = torsoPoly(J, dm.chest, dm.waist);
       poly(ctx, tp, c.main);
       shadeTorso(ctx, tp);
-      ctx.fillStyle = '#F3F6FF';
+      ctx.fillStyle = f.id === 'ed' && !f.altColor ? '#9AA3B5' : '#F3F6FF';
       for (let k = 0.2; k < 0.85; k += 0.2) {
         const q = { x: J.hip.x + (J.neck.x - J.hip.x) * k + 10, y: J.hip.y + (J.neck.y - J.hip.y) * k };
         ctx.beginPath();
@@ -1794,5 +1852,5 @@ FF.Anim = (function () {
   }
 
 
-  return { pose, solve, drawBody, drawCladiio, drawPortrait, standHeight, lerpPose, BASE, mixHex, hasRacket, racketPos, drawRacket };
+  return { pose, solve, drawBody, drawCladiio, drawPortrait, standHeight, lerpPose, BASE, mixHex, hasRacket, racketPos, drawRacket, hasOreo };
 })();
