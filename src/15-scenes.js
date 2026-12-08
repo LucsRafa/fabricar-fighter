@@ -916,6 +916,7 @@ FF.Scenes = (function () {
     next.battle.paused = true;
     next.pauseSel = this.pauseSel;
     next.pauseT = 12;
+    next.rects = this.rects; // o menu não refaz a animação de entrada a cada troca
     FF.Audio.sfx('ui');
     S.go(next);
   };

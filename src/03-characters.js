@@ -713,7 +713,7 @@ FF.Chars = (function () {
     name: 'GLPI',
     title: 'Robô de chamados do suporte',
     npc: true,
-    dims: { thigh: 98, shin: 100, torso: 172, upper: 66, fore: 52, head: 46, neck: 20, hipW: 86, chest: 150, waist: 112, limbW: [40, 36, 46, 42] },
+    dims: { thigh: 98, shin: 100, torso: 172, upper: 66, fore: 52, head: 78, neck: 20, hipW: 86, chest: 150, waist: 112, limbW: [40, 36, 46, 42] },
     width: 170, height: 600,
     colors: { main: '#D4E8F7', shade: '#0D4FA3', light: '#14D9FF', pants: '#D4E8F7', pantsShade: '#0D4FA3', skin: '#D4E8F7', skinShade: '#0D4FA3', hair: '#0D4FA3', accent: '#14D9FF', shoe: '#F5FBFF', shoeAccent: '#0D4FA3', model3d: 'glpi-robo' },
     eyeColor: '#14D9FF',
