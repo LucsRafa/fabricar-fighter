@@ -38,6 +38,16 @@ step('cofre (compra tudo)', () => {
 step('visual', () => run(new S.Wardrobe(), 60, { 5: [{ type: 'down' }], 10: [{ type: 'down' }], 15: [{ type: 'right' }], 20: [{ type: 'down' }] }));
 step('seleção luta rápida → arena', () => run(new S.Select('cpu'), 260, { 20: ok }));
 step('arena → versus → luta', () => run(new S.ArenaSelect({ mode: 'cpu', p1: 'tom', p2: 'rodolfo', difficulty: 'normal' }), 400, { 5: [{ type: 'right' }], 10: [{ type: 'right' }], 15: ok }));
+step('treino: troca lutador e alvo pela pausa', () => {
+  const f = new S.Fight({ mode: 'training', p1: 'ed', p2: 'tom', arena: 'fabrica', difficulty: 'normal' });
+  f.battle.trainingOpts.hitboxes = true;
+  run(f, 30, { 10: [{ type: 'pause' }], 12: [{ type: 'down' }], 13: [{ type: 'down' }], 14: [{ type: 'right' }], 16: [{ type: 'down' }], 18: [{ type: 'left' }] });
+  const c = S.current();
+  if (!(c instanceof S.Fight) || c.opts.p1 !== 'andinho' || c.opts.p2 !== 'marcus') throw new Error(`troca falhou: ${c.opts && c.opts.p1} x ${c.opts && c.opts.p2}`);
+  if (!c.battle.paused || !c.battle.trainingOpts.hitboxes) throw new Error('treino perdeu a pausa ou as opções');
+  run(c, 10, { 2: ok }); // confirmar no item do alvo: próximo
+  if (S.current().opts.p2 !== 'tom') throw new Error('confirmar não trocou o alvo');
+});
 step('controles', () => run(new S.Controls(), 20));
 step('configurações', () => run(new S.Settings(), 20));
 console.log(`\n${n} telas sem erro · Commits ${FF.Save.data.coins} · cores Andinho`, JSON.stringify(FF.Modes.colorsFor('andinho')));

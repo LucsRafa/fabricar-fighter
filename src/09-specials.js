@@ -1,5 +1,5 @@
 // ============================================================
-// HABILIDADES ESPECIAIS — Cladiio AI, Chama o Uber, Gaiola de Fumaça, agarrões
+// HABILIDADES ESPECIAIS — Cladiio AI, Chama o Uber, Gaiola de Fumaça, Chamado no GLPI, agarrões
 // e projéteis. O Cladiio é uma entidade interna do jogo.
 // ============================================================
 FF.Specials = (function () {
@@ -23,7 +23,7 @@ FF.Specials = (function () {
     B.stats.supers[f.id] = (B.stats.supers[f.id] || 0) + 1;
     FF.Audio.sfx('superStart');
     const sup = f.def.super;
-    const freeze = { cladiio: 80, uber: 100, tester: 60, fumada: 74, rolamento: 40, chicote: 34, tamboreu: 34 }[sup] || 70;
+    const freeze = { cladiio: 80, uber: 100, tester: 60, fumada: 74, rolamento: 40, chicote: 34, tamboreu: 34, glpi: 56 }[sup] || 70;
     B.startFreeze(f, freeze);
     B.cam.zoomTo(sup === 'cladiio' ? 1.22 : 1.25, f.x);
   };
@@ -36,6 +36,7 @@ FF.Specials = (function () {
     else if (sup === 'rolamento') S.rolamentoUpdate(f);
     else if (sup === 'chicote') S.chicoteUpdate(f);
     else if (sup === 'tamboreu') S.tamboreuUpdate(f);
+    else if (sup === 'glpi') S.glpiUpdate(f);
     else S.fumadaUpdate(f);
   };
 
@@ -965,22 +966,315 @@ FF.Specials = (function () {
       u.leg = u.legs.length; // acabou a corrida
     }
   };
+  // ---------------- ED: Chamado no GLPI ----------------
+  // come a bolacha, o robô GLPI cai do céu, pega o Ed pelos pés e usa ele de
+  // espada: 4 golpes de cima para baixo no rival
+  S.GLPI_HITS = 4;
+  S.GLPI_DMG = 7;
+  const GLPI_TXT = ['CHAMADO ABERTO!', 'ESCALONADO!', 'PRIORIDADE ALTA!', 'CHAMADO FECHADO!'];
+  const GLPI_SWING = 26; // quadros por golpe
+  const botPose = (fa1, lean) => ({ lean: lean || 0, head: 0, fa1, fa2: 0, ba1: 12, ba2: 16, fl1: 10, fl2: -4, bl1: -10, bl2: -4, rot: 0 });
+  const EP = { lean: 0, head: 0, fa1: 160, fa2: 18, ba1: 170, ba2: 24, fl1: 3, fl2: 0, bl1: -3, bl2: 0, rot: 0 };
+  let edHead = null; // cabeça do Ed pendurado, medida a partir dos pés (x para frente, y para cima)
+  function glpiHeadLocal() {
+    if (!edHead) {
+      const J = FF.Anim.solve(FF.Chars.ed.dims, EP);
+      edHead = { x: J.head.x, y: J.low - J.head.y };
+    }
+    return edHead;
+  }
+  // mão da frente do robô no mundo (pés do Ed ficam presos nela)
+  function botHand(bot) {
+    const J = FF.Anim.solve(FF.Chars.glpi.dims, bot.poseOverride);
+    const dx = J.fh.x - J.fe.x, dy = J.fh.y - J.fe.y, L = Math.hypot(dx, dy) || 1;
+    const hx = J.fh.x + (dx / L) * 34, hy = J.fh.y + (dy / L) * 34; // palma, um pouco além do pulso
+    return { x: bot.x + hx * bot.facing, y: bot.y + hy - J.low };
+  }
+  // cabeça do Ed no mundo, com o corpo girado de ang em volta dos pés
+  function edHeadWorld(f, ang) {
+    const h = glpiHeadLocal();
+    const c = Math.cos(ang), sn = Math.sin(ang);
+    return { x: f.x + f.facing * (h.x * c - h.y * sn), y: f.y - (h.x * sn + h.y * c) };
+  }
+  S.glpiUpdate = function (f) {
+    const B = f.battle;
+    const t = f.superFrame++;
+    const o = f.opp;
+    f.vx = 0;
+    if (!f.glpi) {
+      const dir = Math.sign(o.x - f.x) || f.facing;
+      f.glpi = { dir, bot: null, held: false, drop: false, hits: 0, caught: false, missed: false, swing: -1, swingT: 0, ang: 0, from: null, done: false, endT: 0, slamAng: 0, reach: 0 };
+    }
+    const g = f.glpi;
+    const d = g.dir;
+    const lo = B.arena ? B.arena.lo : 0, hi = B.arena ? B.arena.hi : FF.STAGE_W;
+    // o Ed caiu (fumaça, sangramento) no meio do especial: larga tudo e vai ao chão
+    if (f.hp <= 0) {
+      S.abortSuper(f, true);
+      f.setState('knockdown', true);
+      return;
+    }
+    // round acabou (tempo esgotado ou K.O.): o robô solta o Ed e vai embora, sem bater mais
+    if (B.rounds && !B.rounds.fighting && !g.done) {
+      S.glpiDrop(f, t);
+      if (!f.glpi) return;
+    }
+    // 1) come a bolacha
+    if (t === 2) {
+      f.prop = 'oreo';
+      f.bites = 0;
+      B.message('HORA DO BISCOITO!', f.slot, 'callout');
+    }
+    if (t === 12 || t === 24) {
+      f.bites++;
+      FF.Audio.sfx('pock');
+      B.fx.text(f.x + d * 70, f.y - f.def.height - 20 - (t === 24 ? 26 : 0), '*crec*', '#F4EFE6', 26, 26);
+      B.fx.dust(f.x + d * 40, f.y - 300, 3, d);
+    }
+    if (t === 32) {
+      f.prop = null;
+      f.face = 'shout';
+      f.say(f.def.lines.super); // "GLPI, ABRE CHAMADO!"
+      B.darkT = 60;
+      FF.Audio.sfx('laptop');
+    }
+    // 2) o robô cai do céu atrás do Ed
+    if (t === 34) {
+      const bx = f.x - d * 150;
+      g.bot = { id: 'glpi', def: FF.Chars.glpi, state: 'idle', stateFrame: 0, frameCount: 0, facing: d, pump: 0, altColor: false, face: 'normal', prop: null, airborne: false, blocking: false, walkPhase: 0, vy: 0, jumpDir: 0, superFrame: 0, superStow: 0, x: bx, y: -1100, z: 0, trail: [], flash: 0, poseOverride: botPose(20) };
+    }
+    const bot = g.bot;
+    const LIFT = -70; // a bota do modelo fica abaixo do tornozelo do esqueleto
+    if (bot) {
+      bot.frameCount++;
+      bot.stateFrame++;
+    }
+    if (bot && t > 34 && t <= 50) {
+      bot.y = LIFT - 1100 * (1 - U.easeIn((t - 34) / 16));
+      if (t === 50) {
+        B.cam.shake(16);
+        FF.Audio.sfx('land', 1);
+        B.fx.dust(bot.x, 0, 16, 0);
+        B.fx.text(bot.x, -660, 'GLPI ONLINE', '#14D9FF', 40, 46);
+      }
+    }
+    // 3) pega o Ed pelos pés e levanta de cabeça para baixo
+    if (bot && !g.done && t >= 54 && t < 66) {
+      if (t === 54) {
+        g.from = { x: f.x, y: f.y };
+        f.face = 'shock';
+        FF.Audio.sfx('whoosh');
+      }
+      const k = U.easeOut((t - 54) / 11);
+      bot.poseOverride = botPose(20 + 90 * k);
+      const h = botHand(bot);
+      g.held = true;
+      g.ang = Math.PI * k;
+      f.x = g.from.x + (h.x - g.from.x) * k;
+      f.y = g.from.y + (h.y - g.from.y) * k;
+    }
+    // 4) anda até o rival, com o Ed balançando
+    if (bot && g.held && !g.done && t >= 66) {
+      if (!g.reach) {
+        // onde a cabeça do Ed bate quando o braço desce: ~110 px acima do chão
+        const probe = { x: 0, y: LIFT, facing: 1, poseOverride: botPose(72, 10) };
+        const h = botHand(probe);
+        const hd = glpiHeadLocal();
+        g.slamAng = -Math.acos(U.clamp((h.y + 110) / hd.y, -1, 1));
+        const head = { x: h.x + (hd.x * Math.cos(g.slamAng) - hd.y * Math.sin(g.slamAng)) };
+        g.reach = head.x;
+      }
+      if (g.swing < 0) {
+        const target = o.x - d * g.reach;
+        const step = U.clamp(target - bot.x, -15, 15);
+        bot.x += step;
+        bot.poseOverride = botPose(110 + Math.sin(t * 0.35) * 6);
+        g.ang = Math.PI + Math.sin(t * 0.35) * 0.25;
+        if (Math.abs(target - bot.x) < 4 || t > 110) {
+          g.swing = 0;
+          g.swingT = 0;
+        }
+      } else {
+        // golpe: ergue por trás (cabeça para trás) e desce na frente
+        const st = g.swingT++;
+        const upA = Math.PI * 0.42, upF = 158;
+        if (st < 12) {
+          const k = U.easeOut(st / 12);
+          const a0 = g.swing === 0 ? Math.PI : g.slamAng;
+          const f0 = g.swing === 0 ? 110 : 72;
+          g.ang = a0 + (upA - a0) * k;
+          bot.poseOverride = botPose(f0 + (upF - f0) * k, -6 * k);
+        } else if (st < 17) {
+          const k = U.easeIn((st - 12) / 5);
+          g.ang = upA + (g.slamAng - upA) * k;
+          bot.poseOverride = botPose(upF + (72 - upF) * k, -6 + 16 * k);
+        } else {
+          g.ang = g.slamAng;
+          bot.poseOverride = botPose(72, 10);
+        }
+        if (st === 12) FF.Audio.sfx('whooshH');
+        if (st === 17) S.glpiHit(f, o);
+        if (st >= GLPI_SWING - 1) {
+          g.swing++;
+          g.swingT = 0;
+          if (g.swing >= S.GLPI_HITS || g.missed || o.hp <= 0) S.glpiDrop(f, t);
+        }
+      }
+      if (g.held) {
+        const h = botHand(bot);
+        f.x = h.x;
+        f.y = h.y;
+      }
+    }
+    if (g.held) {
+      f.spinZ = g.ang;
+      f.facing = d;
+    }
+    // 5) solta o Ed e o robô sobe de volta
+    if (g.done) {
+      if (bot) {
+        bot.poseOverride = botPose(170);
+        if (t >= g.endT + 14) {
+          bot.y -= Math.min(60, (t - g.endT - 13) * 4);
+          if (t % 2 === 0) B.fx.smoke(bot.x, bot.y + 10, 1, 0);
+        }
+      }
+      if (t === g.endT + 22) B.fx.text(bot ? bot.x : f.x, -620, 'CHAMADO RESOLVIDO!', '#14D9FF', 36, 54);
+      if (t >= g.endT + 44 && !f.airborne) {
+        f.glpi = null;
+        f.spinZ = 0;
+        f.face = 'normal';
+        f.superActive = false;
+        f.superInvuln = false;
+        f.setState('idle', true);
+      }
+    }
+    // o rival pego fica preso no chão entre os golpes
+    if (g.caught && o.state === 'thrown') {
+      o.vx = 0;
+      o.squash = Math.max(0, (o.squash || 0) - 0.04);
+    }
+    if (t > 600 && f.glpi) S.glpiDrop(f, t); // trava de segurança
+  };
+  S.glpiHit = function (f, o) {
+    const B = f.battle;
+    const g = f.glpi;
+    if (o.hp <= 0 || f.hp <= 0 || (B.rounds && !B.rounds.fighting)) return;
+    const head = edHeadWorld(f, g.ang);
+    if (!g.caught) {
+      // o primeiro golpe decide: escapa quem está longe, intocável ou no alto do pulo
+      if (o.isInvulnerable() || o.y < -170 || Math.abs(head.x - o.x) > 170) {
+        g.missed = true;
+        B.cam.shake(10);
+        B.fx.dust(head.x, 0, 10, 0);
+        B.fx.text(head.x, -420, 'CHAMADO SEM SOLUÇÃO', '#C9CEF5', 32, 50);
+        return;
+      }
+      g.caught = true;
+      if (o.sleeping > 0) o.sleeping = 0;
+      o.setState('thrown', true);
+      o.thrownRot = 0;
+      o.airborne = false;
+      o.y = 0;
+      o.vy = 0;
+    }
+    g.hits++;
+    const last = g.hits >= S.GLPI_HITS;
+    FF.Combat.damage(o, Math.min(S.GLPI_DMG, o.hp));
+    B.stats.glpiHits = (B.stats.glpiHits || 0) + 1;
+    o.comboHits++;
+    o.comboDmg += S.GLPI_DMG;
+    o.face = 'hurt';
+    o.flash = 6;
+    o.squash = 0.45;
+    o.gainMeter(3);
+    FF.Audio.sfx('punchH');
+    FF.Audio.sfx('kickH');
+    B.cam.shake(last ? 22 : 13);
+    B.fx.impact(o.x, o.y - 160, g.dir, 'heavy', 'punch');
+    B.fx.dust(o.x, o.y, 12, 0);
+    B.fx.text(o.x + ((g.hits % 2) * 2 - 1) * 90, o.y - o.def.height - 40 - g.hits * 24, GLPI_TXT[g.hits - 1] || 'CHAMADO!', '#14D9FF', 38, 34);
+    B.onHit(f, o, S.GLPI_DMG);
+    if (o.hp <= 0) {
+      o.squash = 0;
+      B.rounds.onKO(o, f);
+    } else if (last) S.glpiRelease(f, o, true);
+  };
+  // solta o rival no último golpe: sai voando de leve e cai
+  S.glpiRelease = function (f, o, launch) {
+    const B = f.battle;
+    o.squash = 0;
+    if (o.hp <= 0 || !launch || o.state !== 'thrown') return;
+    o.setState('juggle', true);
+    o.airborne = true;
+    o.y = -4;
+    o.vy = -14;
+    o.vx = f.glpi.dir * 7;
+    o.juggleKD = true;
+    o.juggleInvuln = true;
+    o.juggleCount = FF.JUGGLE_LIMIT;
+    B.message('SUPER COMBO', f.slot);
+  };
+  // o robô larga o Ed, que cai de pé
+  S.glpiDrop = function (f, t) {
+    const g = f.glpi;
+    if (!g || g.done) return;
+    const B = f.battle;
+    f.prop = null;
+    // o robô nem chegou (ainda comendo): só encerra o especial
+    if (!g.bot) {
+      S.abortSuper(f);
+      return;
+    }
+    g.done = true;
+    g.endT = t;
+    g.held = false;
+    g.drop = true;
+    f.spinZ = 0;
+    f.x = U.clamp(f.x, B.arena ? B.arena.lo : 0, B.arena ? B.arena.hi : FF.STAGE_W);
+    if (f.y < 0) {
+      f.airborne = true;
+      f.vy = 0;
+    }
+    const o = f.opp;
+    if (g.caught && o && o.state === 'thrown') {
+      o.squash = 0;
+      if (o.hp > 0) o.setState('knockdown', true);
+    }
+  };
+
   // solta o rival: no fim ele é arremessado de leve e cai
   // saída única do especial quando ele é interrompido (golpe, fim de round, Fechamento):
   // solta o rival pego pelo Uber e limpa tudo o que o especial deixou na tela
-  S.abortSuper = function (f) {
+  // fromSetState: chamado de dentro do setState (que já troca o estado)
+  S.abortSuper = function (f, fromSetState) {
     const o = f.opp;
     if (f.uber && f.uber.caught && o && o.state === 'thrown') {
       o.squash = 0;
       o.setState('knockdown', true);
     }
     if (f.uber && f.uber.hide) f.x = U.clamp(f.x, f.battle.arena ? f.battle.arena.lo : 0, f.battle.arena ? f.battle.arena.hi : FF.STAGE_W);
-    if (f.uber || f.prop === 'phone') f.prop = null;
+    if (f.glpi) {
+      // robô larga o Ed e o rival preso; o Ed volta para o chão, de pé
+      if (f.glpi.caught && o && o.state === 'thrown') {
+        o.squash = 0;
+        o.setState('knockdown', true);
+      }
+      f.x = U.clamp(f.x, f.battle.arena ? f.battle.arena.lo : 0, f.battle.arena ? f.battle.arena.hi : FF.STAGE_W);
+      f.y = 0;
+      f.vy = 0;
+      f.airborne = false;
+      f.spinZ = 0;
+    }
+    if (f.uber || f.prop === 'phone' || f.prop === 'oreo') f.prop = null;
     f.uber = null;
+    f.glpi = null;
     f.smokeShot = null;
     f.superActive = false;
     f.superInvuln = false;
     if (o && o.state !== 'thrown') o.squash = 0;
+    // sem isso o especial recomeçaria do zero no próximo quadro (ainda em 'super')
+    if (!fromSetState && f.state === 'super') f.setState('idle', true);
   };
   S.uberRelease = function (f, o, launch) {
     const B = f.battle;
@@ -1128,7 +1422,12 @@ FF.Specials = (function () {
       ctx.save();
       ctx.translate(this.x, this.y + this.h / 2);
       ctx.scale(this.facing, 1);
-      if (this.type === 'tball') {
+      if (this.type === 'cookie') {
+        ctx.globalAlpha = 0.3;
+        for (let i = 1; i <= 3; i++) FF.Anim.drawCookie(ctx, -i * 24, 0, 30 - i * 4, -this.t * 0.4 + i);
+        ctx.globalAlpha = 1;
+        FF.Anim.drawCookie(ctx, 0, 0, 32, -this.t * 0.4);
+      } else if (this.type === 'tball') {
         ctx.globalAlpha = 0.3;
         for (let i = 1; i <= 3; i++) S.drawTBall(ctx, -i * 26, Math.sin(this.t * 0.4 - i) * 3, 22 - i * 3, this.t * 0.5);
         ctx.globalAlpha = 1;

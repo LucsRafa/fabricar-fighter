@@ -627,6 +627,8 @@ FF.Battle = (function () {
       });
       for (const f of order) this.drawAura(ctx, f);
       FF.GL.begin();
+      // robô GLPI do Ed (atrás de todo mundo)
+      for (const f of order) if (f.glpi && f.glpi.bot) this.drawFighter(ctx, f.glpi.bot);
       for (const f of order) this.drawFighter(ctx, f);
       for (const f of order) if (f.uber && f.uber.vitor && !f.uber.hide) this.drawFighter(ctx, f.uber.vitor);
       FF.GL.flush(ctx);

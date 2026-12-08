@@ -1,6 +1,6 @@
 # Fabricar Fighter
 
-Jogo de luta 3D em arena, no navegador, com os devs da Fabricar: Andinho, Marcelão, Jailson, Thiago, Marcus, Tom e Rodolfo, cada um com os mesmos poderes de sempre. Bonecos e arenas em WebGL próprio, sem bibliotecas. Tem suporte a controle (Gamepad API).
+Jogo de luta 3D em arena, no navegador, com os devs da Fabricar: Andinho, Marcelão, Jailson, Thiago, Marcus, Tom, Rodolfo e Ed, cada um com os mesmos poderes de sempre. O Ed, analista de TI, come uma bolacha recheada e invoca o robô GLPI, que pega ele pelos pés e usa ele de espada (4 golpes de 7). Bonecos e arenas em WebGL próprio, sem bibliotecas. Tem suporte a controle (Gamepad API).
 
 ## Modos
 
@@ -73,7 +73,7 @@ src/
   06-fx.js          partículas e câmera
   07-fighter.js     máquina de estados do lutador
   08-combat.js      acertos, defesa, combos, dano
-  09-specials.js    Cladiio, Uber (Marcelão + Vitor), Tester Culposo, Gaiola de Fumaça, Rolamento, Chicote, Tamboréu
+  09-specials.js    Cladiio, Uber (Marcelão + Vitor), Tester Culposo, Gaiola de Fumaça, Rolamento, Chicote, Tamboréu, Chamado no GLPI (Ed + robô)
   10-ai.js          CPU
   11-stage.js       cenário Fabricar Arena
   12-ui.js          HUD

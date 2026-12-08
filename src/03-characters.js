@@ -367,8 +367,48 @@ FF.Chars = (function () {
   };
   rodolfo.moves = Object.assign({}, scaleMoves(BASE, 1.14, 1.16, { light: 1, medium: 2, heavy: 2 }), { throw: Object.assign({}, THROW, { range: 170 }) });
 
+  // ---------------- ED "BISCOITO" (analista de TI) ----------------
+  const ed = {
+    id: 'ed',
+    name: 'ED',
+    title: 'Analista de TI: abre chamado no GLPI com uma mão e come biscoito com a outra',
+    role: 'Analista de TI',
+    stats: { str: 74, spd: 72, def: 76, int: 86 },
+    hp: 100,
+    dims: { thigh: 79, shin: 76, torso: 122, upper: 62, fore: 58, head: 33, neck: 12, hipW: 32, chest: 98, waist: 86, limbW: [29, 25, 35, 30] },
+    width: 96, height: 362,
+    walkF: 6.0, walkB: 5.0, jumpV: -26.4, jumpX: 7.6, gravity: 1.4, jumpSquat: 3,
+    dashF: { frames: 17, speed: 22 }, dashB: { frames: 19, speed: 19, invuln: 7 },
+    buffer: 7, stunMax: 62,
+    colors: { main: '#F3F6FF', shade: '#C3CADB', light: '#FFFFFF', pants: '#2E3242', pantsShade: '#1F2230', skin: '#7A4B2E', skinShade: '#55321D', hair: '#141012', accent: '#2F5BD6', shoe: '#1C1C22', shoeAccent: '#8A8F9C' },
+    alt: { main: '#2F5BD6', shade: '#1F3F9A', light: '#9EB6FF', pants: '#3B2F2A', pantsShade: '#2A211D' },
+    portraitTint: '#2F5BD6',
+    build: 'slim', sleeves: 'long', heavy: false,
+    look: { trail: '#9EB6FF', glow: 'rgba(47,91,214,0.15)', meter: ['#9EB6FF', '#2F5BD6'], intro: 'introEd', win: 'winEd', nameColor: '#9EB6FF' },
+    ai: { superMaxDist: 900, superMinHp: 0, superMaxHp: 100 },
+    super: 'glpi',
+    superName: 'Chamado no GLPI',
+    superDesc: 'Come uma bolacha recheada e invoca o robô GLPI: ele pega o Ed pelos pés e usa ele de espada, 4 golpes de 7 (28 no total). Quem estiver no alto do pulo escapa.',
+    secondaryName: 'Pausa pro Biscoito (I+K)',
+    voice: { pitch: 0.9, rate: 1.05 },
+    lines: {
+      intro: 'Pera, deixa eu só terminar o biscoito.',
+      super: 'GLPI, ABRE CHAMADO!',
+      ready: 'Chamado aberto, prioridade alta!',
+      hit: 'Caiu farelo no teclado!',
+      win: 'Chamado resolvido. Cadê meu biscoito?',
+    },
+    specialList: [
+      { id: 'farelo', key: 'sp4', motion: [4, 1, 2, 3, 6], win: 26, btn: 'any', label: 'Meia-lua + ataque', name: 'Chuva de Farelo' },
+      { id: 'escalona', strong: true, key: 'sp2', motion: [6, 2, 3], win: 18, btn: 'p', label: 'Frente, baixo, diagonal + soco', name: 'Escalonamento N2' },
+      { id: 'biscoito', proj: true, key: 'sp1', motion: [2, 3, 6], win: 18, btn: 'p', label: '¼ lua p/ frente + soco', name: 'Biscoito Arremessado' },
+      { id: 'chamado', key: 'sp3', motion: [2, 1, 4], win: 18, btn: 'k', label: '¼ lua p/ trás + chute', name: 'Chamado Rasteiro' },
+    ],
+  };
+  ed.moves = Object.assign({}, scaleMoves(BASE, 1.06, 1.06, { light: 1, medium: 1, heavy: 2 }), { throw: Object.assign({}, THROW, { range: 155 }) });
+
   // multiplicadores de dano a partir dos atributos
-  [andinho, marcelao, jailson, thiago, marcus, tom, rodolfo].forEach((c) => {
+  [andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed].forEach((c) => {
     c.strMul = 0.75 + (c.stats.str / 100) * 0.45;
     c.defMul = 1.2 - (c.stats.def / 100) * 0.45;
   });
@@ -441,6 +481,41 @@ FF.Chars = (function () {
             name: 'Raquetada no Bug', anim: 'armorPunch', kind: 'special', level: 'heavy', startup: 15, total: 42, cancel: 'super', racket: true,
             armor: [3, 14], armorHits: 1,
             hits: [{ f0: 15, f1: 18, box: [30, -350, 175, 90], dmg: 10, level: 'heavy', height: 'mid', hitstun: 24, blockstun: 17, push: 18, hitstop: 12, stun: 13, kbBig: true, sfx: 'punchH' }],
+          };
+      }
+      return null;
+    }
+    if (charId === 'ed') {
+      switch (id) {
+        case 'biscoito':
+          return {
+            name: 'Biscoito Arremessado', anim: 'cast', kind: 'special', level: 'medium', startup: 11, total: 36, hits: [], cancel: null,
+            spawn: { f: 11, type: 'cookie', speed: S(s, 13, 16, 19), dmg: 6, level: 'medium', w: 70, h: 70, y: -270, x: 90 },
+          };
+        case 'escalona':
+          return {
+            name: 'Escalonamento N2', anim: 'rising', kind: 'special', level: 'heavy', startup: 4, total: 30, untilLand: true, landRec: 14, cancel: 'super',
+            invuln: [0, S(s, 4, 6, 8)],
+            vel: [{ f0: 3, f1: 3, vx: S(s, 3, 4, 5), vy: S(s, -17, -20, -23) }],
+            hits: [{ f0: 4, f1: 12, box: [-6, -370, 106, 195], dmg: S(s, 10, 11, 12), level: 'heavy', height: 'mid', hitstun: 24, blockstun: 16, push: 6, hitstop: 10, stun: 10, launch: true, sfx: 'punchH' }],
+          };
+        case 'chamado':
+          return {
+            name: 'Chamado Rasteiro', anim: 'slide', kind: 'special', level: 'medium', startup: 8, total: 40, cancel: null,
+            vel: [{ f0: 6, f1: 22, vx: S(s, 13, 16, 19) }],
+            hits: [{ f0: 8, f1: 22, box: [6, -66, 152, 60], dmg: 7, level: 'medium', height: 'low', hitstun: 20, blockstun: 12, push: 10, hitstop: 8, stun: 8, knockdown: s === 'h', sfx: 'kickM' }],
+          };
+        case 'farelo': {
+          const hits = [];
+          for (let i = 0; i < 5; i++)
+            hits.push({ f0: 8 + i * 4, f1: 9 + i * 4, box: [26, -300, 140, 112], dmg: S(s, 2, 2.2, 2.4), level: i === 4 ? 'heavy' : 'light', height: 'mid', hitstun: i === 4 ? 22 : 15, blockstun: 9, push: i === 4 ? 14 : 2, hitstop: i === 4 ? 9 : 4, stun: 3, sfx: 'punchL' });
+          return { name: 'Chuva de Farelo', anim: 'flurry', kind: 'special', level: 'medium', startup: 8, total: 48, hits, cancel: 'super' };
+        }
+        case 'secondary':
+          return {
+            name: 'Pausa pro Biscoito', anim: 'armorPunch', kind: 'special', level: 'heavy', startup: 15, total: 42, cancel: 'super',
+            armor: [3, 14], armorHits: 1,
+            hits: [{ f0: 15, f1: 18, box: [30, -320, 162, 82], dmg: 10, level: 'heavy', height: 'mid', hitstun: 24, blockstun: 17, push: 18, hitstop: 12, stun: 13, kbBig: true, sfx: 'punchH' }],
           };
       }
       return null;
@@ -631,5 +706,19 @@ FF.Chars = (function () {
     lines: { intro: 'Bora!', super: 'Bora!', ready: 'Bora!', hit: 'Ei!', win: 'Cinco estrelas!' },
   });
 
-  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, vitor, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo'] };
+  // ---------------- GLPI (robô do especial do Ed, não é jogável) ----------------
+  // usa o modelo 3D do robô (skin 'glpi-robo'); sem WebGL vira um boneco branco e azul
+  const glpi = Object.assign({}, tom, {
+    id: 'glpi',
+    name: 'GLPI',
+    title: 'Robô de chamados do suporte',
+    npc: true,
+    dims: { thigh: 98, shin: 100, torso: 172, upper: 66, fore: 52, head: 46, neck: 20, hipW: 86, chest: 150, waist: 112, limbW: [40, 36, 46, 42] },
+    width: 170, height: 600,
+    colors: { main: '#D4E8F7', shade: '#0D4FA3', light: '#14D9FF', pants: '#D4E8F7', pantsShade: '#0D4FA3', skin: '#D4E8F7', skinShade: '#0D4FA3', hair: '#0D4FA3', accent: '#14D9FF', shoe: '#F5FBFF', shoeAccent: '#0D4FA3', model3d: 'glpi-robo' },
+    eyeColor: '#14D9FF',
+    lines: { intro: 'Chamado recebido.', super: 'Chamado recebido.', ready: 'Chamado recebido.', hit: 'Erro 500!', win: 'Chamado resolvido.' },
+  });
+
+  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed, vitor, glpi, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo', 'ed'] };
 })();

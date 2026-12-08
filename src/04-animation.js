@@ -41,6 +41,17 @@ FF.Anim = (function () {
     crouch: BASE.andinho.crouch,
     jump: BASE.andinho.jump,
   };
+  BASE.ed = {
+    stance: { lean: 6, head: -2, fa1: 48, fa2: 104, ba1: 30, ba2: 112, fl1: 22, fl2: -20, bl1: -22, bl2: -12, rot: 0 },
+    crouch: BASE.andinho.crouch,
+    jump: BASE.andinho.jump,
+  };
+  // robô GLPI: postura reta, braços abertos do corpo
+  BASE.glpi = {
+    stance: { lean: 0, head: 0, fa1: 14, fa2: 18, ba1: 10, ba2: 16, fl1: 10, fl2: -4, bl1: -10, bl2: -4, rot: 0 },
+    crouch: BASE.andinho.crouch,
+    jump: BASE.andinho.jump,
+  };
   BASE.marcus = {
     stance: { lean: 6, head: -2, fa1: 46, fa2: 100, ba1: 30, ba2: 108, fl1: 24, fl2: -22, bl1: -24, bl2: -12, rot: 0 },
     crouch: BASE.andinho.crouch,
@@ -124,6 +135,10 @@ FF.Anim = (function () {
     drag: { fa1: 40, fa2: 152, ba1: 12, ba2: 30, lean: -8, head: -18 },
     exhale: { fa1: 116, fa2: 24, ba1: 100, ba2: 30, lean: -14, head: -26 },
     introM: { fa1: 84, fa2: 100, ba1: 70, ba2: 104, lean: 6 },
+    introEd: { fa1: 38, fa2: 156, ba1: 22, ba2: 70, lean: -4, head: -10 },
+    winEd: { fa1: 150, fa2: 150, ba1: 40, ba2: 150, lean: -4, head: -10, fl1: 16, fl2: -10, bl1: -16, bl2: -6 },
+    eat: { fa1: 36, fa2: 158, ba1: 24, ba2: 64, lean: -6, head: -14 },
+    summon: { fa1: 168, fa2: 10, ba1: 30, ba2: 100, lean: -10, head: -16 },
   };
 
   function lerpPose(a, b, t) {
@@ -154,6 +169,7 @@ FF.Anim = (function () {
     return p;
   }
   function rawPose(f) {
+    if (f.poseOverride) return f.poseOverride;
     const B = BASE[f.id];
     const st = f.state;
     const t = f.stateFrame;
@@ -364,6 +380,22 @@ FF.Anim = (function () {
       const phone = over(B.stance, P.drag);
       if (t < 34) return lerpPose(B.stance, wave, U.clamp(t / 8, 0, 1));
       return lerpPose(wave, phone, U.clamp((t - 34) / 8, 0, 1));
+    }
+    if (sup === 'glpi') {
+      const g = f.glpi;
+      // pendurado pelos pés na mão do robô: corpo reto, braços balançando
+      if (g && g.held) {
+        const sw = Math.sin(f.frameCount * 0.5) * 22;
+        return { lean: 0, head: 0, fa1: 160 + sw, fa2: 18, ba1: 170 - sw, ba2: 24, fl1: 3, fl2: 0, bl1: -3, bl2: 0, rot: 0 };
+      }
+      if (g && g.drop) return B.stance;
+      // come a bolacha (mastiga) e depois chama o robô com o braço para cima
+      if (t < 32) {
+        const e = over(B.stance, P.eat);
+        e.head += Math.sin(t * 0.9) * 4;
+        return lerpPose(B.stance, e, U.clamp(t / 8, 0, 1));
+      }
+      return lerpPose(over(B.stance, P.eat), over(B.stance, P.summon), U.clamp((t - 32) / 8, 0, 1));
     }
     if (sup === 'fumada') {
       const st = B.stance;
@@ -1274,7 +1306,99 @@ FF.Anim = (function () {
     ctx.restore();
   }
 
+  // Ed: cabelo crespo curtinho, barba cheia e sorriso largo
+  function drawHeadEd(ctx, h, r, ang, c, face) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate((180 - ang) * D);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.96, r * 1.04, 0, 0, Math.PI * 2);
+    ctx.fillStyle = c.skin;
+    ctx.fill();
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    // cabelo crespo: calota baixa com bolinhas
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.12, -r * 0.42, r * 0.92, r * 0.66, 0, Math.PI * 0.98, Math.PI * 2.04);
+    ctx.fillStyle = c.hair;
+    ctx.fill();
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (1.02 + i * 0.12);
+      ctx.beginPath();
+      ctx.arc(-r * 0.12 + Math.cos(a) * r * 0.86, -r * 0.42 + Math.sin(a) * r * 0.62, r * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    circle(ctx, { x: -r * 0.12, y: r * 0.05 }, r * 0.2, c.skinShade, 3);
+    // barba cheia: do queixo até a costeleta, com bigode
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.08, -r * 0.18);
+    ctx.quadraticCurveTo(-r * 0.05, r * 0.85, r * 0.55, r * 1.02);
+    ctx.quadraticCurveTo(r * 0.92, r * 0.9, r * 0.94, r * 0.42);
+    ctx.lineTo(r * 0.82, r * 0.5);
+    ctx.quadraticCurveTo(r * 0.6, r * 0.78, r * 0.3, r * 0.6);
+    ctx.quadraticCurveTo(r * 0.1, r * 0.3, r * 0.1, -r * 0.16);
+    ctx.closePath();
+    ctx.fillStyle = c.hair;
+    ctx.fill();
+    ctx.fillRect(r * 0.48, r * 0.28, r * 0.44, r * 0.1);
+    // olho
+    circle(ctx, { x: r * 0.62, y: -r * 0.12 }, r * 0.14, '#FFFFFF', 2.5);
+    ctx.fillStyle = '#2A1810';
+    ctx.beginPath();
+    ctx.arc(r * 0.68, -r * 0.12, r * 0.075, 0, Math.PI * 2);
+    ctx.fill();
+    // sobrancelha
+    ctx.fillStyle = c.hair;
+    ctx.fillRect(r * 0.46, -r * 0.34, r * 0.38, r * 0.08);
+    // boca: sorriso com dentes, ou aberta
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (face === 'shout' || face === 'hurt') {
+      ctx.ellipse(r * 0.68, r * 0.5, r * 0.15, r * 0.13, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#5A1020';
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.moveTo(r * 0.46, r * 0.42);
+      ctx.quadraticCurveTo(r * 0.68, r * 0.66, r * 0.9, r * 0.42);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  // bolacha recheada (preta com creme): usada na mão do Ed e no projétil
+  function drawCookie(ctx, x, y, rad, spin, bitten) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(spin || 0);
+    ctx.lineWidth = Math.max(2, rad * 0.12);
+    ctx.strokeStyle = OUT;
+    ctx.beginPath();
+    if (bitten) ctx.arc(0, 0, rad, 0.7, Math.PI * 2 - 0.1);
+    else ctx.arc(0, 0, rad, 0, Math.PI * 2);
+    if (bitten) ctx.arc(rad * 0.95, -rad * 0.2, rad * 0.45, Math.PI * 1.2, Math.PI * 0.5, true);
+    ctx.closePath();
+    ctx.fillStyle = '#2A1B17';
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#F4EFE6';
+    ctx.fillRect(-rad * 0.95, -rad * 0.12, rad * 1.7, rad * 0.24);
+    ctx.fillStyle = '#4A3530';
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * rad * 0.55, Math.sin(a) * rad * 0.55, rad * 0.1, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   const HEADS = {
+    ed: drawHeadEd,
     rodolfo: drawHeadRodolfo,
     tom: drawHeadTom,
     marcus: drawHeadMarcus,
@@ -1361,6 +1485,8 @@ FF.Anim = (function () {
       }
       ctx.restore();
       ctx.restore();
+    } else if (f.prop === 'oreo') {
+      drawCookie(ctx, J.fh.x + 8, J.fh.y - 12, 16, 1.2, (f.bites || 0) > 0);
     } else if (f.prop === 'phone') {
       ctx.save();
       ctx.translate(J.fh.x + 4, J.fh.y - 14);
@@ -1411,6 +1537,7 @@ FF.Anim = (function () {
     const [uw, fw, tw, sw] = dm.limbW;
     const ground = f.airborne || f.state === 'juggle' || f.state === 'thrown' ? standHeight(f.id) : J.low;
     ctx.save();
+    if (f.spinZ) ctx.rotate(-f.spinZ); // Ed usado de espada: gira em volta dos pés
     ctx.translate(0, -ground);
     const isM = def.build === 'muscle';
     const shortS = def.sleeves === 'short';
@@ -1490,7 +1617,7 @@ FF.Anim = (function () {
       ctx.textBaseline = 'middle';
       ctx.fillText('QA', 0, 1);
       ctx.restore();
-    } else if (f.id === 'tom') {
+    } else if (f.id === 'tom' || f.id === 'ed') {
       seg(ctx, J.neck, J.head, 14, c.skin);
       const tp = torsoPoly(J, dm.chest, dm.waist);
       poly(ctx, tp, c.main);
@@ -1794,5 +1921,5 @@ FF.Anim = (function () {
   }
 
 
-  return { pose, solve, drawBody, drawCladiio, drawPortrait, standHeight, lerpPose, BASE, mixHex, hasRacket, racketPos, drawRacket };
+  return { pose, solve, drawBody, drawCladiio, drawPortrait, standHeight, lerpPose, BASE, P, mixHex, hasRacket, racketPos, drawRacket, drawCookie };
 })();

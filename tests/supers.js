@@ -1,4 +1,4 @@
-// Especiais novos: "Chama o Uber" (Marcelão) e "Gaiola de Fumaça" (Thiago).
+// Especiais novos: "Chama o Uber" (Marcelão), "Gaiola de Fumaça" (Thiago) e "Chamado no GLPI" (Ed).
 // Uso: node build.js && node tests/supers.js
 const { FF, fakeCtx, fakeCanvas } = require('./harness');
 const ctx = fakeCtx(fakeCanvas());
@@ -138,6 +138,108 @@ const run = (B, n, each) => {
   check(set && sawTimeover, 'Tempo esgotado: o tempo acabou com o rival na gaiola');
   check(minHp >= hpAtEnd - 0.01 && minHp > 0, `Tempo esgotado: a fumaça para de tirar vida (${hpAtEnd.toFixed(2)} → ${minHp.toFixed(2)})`);
   check(!cagedAfter, 'Tempo esgotado: o rival sai da gaiola');
+}
+// ---- GLPI: come a bolacha, robô pega o Ed e bate 4 vezes de 7 = 28 ----
+{
+  const { B, a, o } = setup('ed', 'andinho', 500);
+  const hp0 = o.hp;
+  let sawOreo = false, sawBot = false, held = false, maxHits = 0, maxSpin = 0, edHigh = 0;
+  run(B, 500, () => {
+    if (a.glpi) {
+      sawOreo = sawOreo || a.prop === 'oreo';
+      sawBot = sawBot || !!a.glpi.bot;
+      held = held || a.glpi.held;
+      maxHits = Math.max(maxHits, a.glpi.hits);
+      maxSpin = Math.max(maxSpin, Math.abs(a.spinZ || 0));
+      edHigh = Math.min(edHigh, a.y);
+    }
+  });
+  check(sawOreo && sawBot && held, 'GLPI: Ed come a bolacha, o robô chega e pega o Ed');
+  check(maxSpin > 2.5 && edHigh < -200, `GLPI: Ed vira espada de cabeça para baixo (giro ${maxSpin.toFixed(2)}, altura ${edHigh.toFixed(0)})`);
+  check(maxHits === 4, `GLPI: 4 golpes (deu ${maxHits})`);
+  check(Math.abs(hp0 - o.hp - 28) < 0.01, `GLPI: 28 de dano no total (tirou ${(hp0 - o.hp).toFixed(2)})`);
+  check(a.glpi === null && a.state !== 'super' && a.y === 0 && !a.spinZ && a.prop === null, 'GLPI: Ed volta ao chão, de pé, sem a bolacha');
+  check(o.state !== 'thrown' && o.squash === 0, `GLPI: rival não fica preso (estado ${o.state})`);
+}
+// ---- GLPI erra em quem está no alto do pulo ----
+{
+  const { B, a, o } = setup('ed', 'andinho', 500);
+  const hp0 = o.hp;
+  run(B, 500, () => {
+    if (a.glpi && !a.glpi.caught && !a.glpi.missed && a.glpi.swing >= 0) {
+      o.airborne = true;
+      o.y = -260;
+      o.vy = 0;
+    }
+  });
+  check(o.hp === hp0, 'GLPI: quem está no alto do pulo escapa (sem dano)');
+  check(a.glpi === null && a.state !== 'super' && a.y === 0, 'GLPI: depois de errar, o Ed volta ao normal');
+}
+// ---- GLPI interrompido (Fechamento no meio): nada fica preso ----
+{
+  const { B, a, o } = setup('ed', 'andinho', 500);
+  let started = false;
+  run(B, 400, () => {
+    if (!started && a.glpi && a.glpi.caught) {
+      started = true;
+      B.finisher = new FF.Finisher.Finisher(B, 0);
+      B.finisher.start();
+    }
+  });
+  check(started, 'GLPI + Fechamento: começou com o rival pego');
+  check(!a.glpi && !a.spinZ && a.y === 0 && a.state !== 'super', `GLPI + Fechamento: Ed não fica pendurado nem preso no especial (y ${a.y}, estado ${a.state})`);
+  check(o.state !== 'thrown' && o.squash === 0, `GLPI + Fechamento: rival não fica preso (estado ${o.state})`);
+}
+// ---- GLPI derruba quem tem pouca vida ----
+{
+  const { B, a, o } = setup('ed', 'andinho', 500);
+  let ko = false;
+  run(B, 400, () => {
+    if (a.glpi && a.glpi.caught && o.hp > 5) o.hp = 5;
+    if (B.rounds.phase === 'ko') ko = true;
+  });
+  check(ko, 'GLPI: nocauteia quem tem pouca vida');
+  check(!a.glpi && a.y === 0 && !a.spinZ, 'GLPI: depois do K.O. o Ed fica de pé no chão');
+}
+// ---- GLPI: tempo esgota no meio dos golpes: ninguém apanha depois do fim ----
+{
+  const { B, a, o } = setup('ed', 'andinho', 500);
+  let set = false, hpAtEnd = -1, minHp = 999, sawTimeover = false;
+  run(B, 400, () => {
+    if (!set && a.glpi && a.glpi.caught) {
+      set = true;
+      o.hp = 20;
+      a.hp = 15; // o rival vence no tempo
+      B.rounds.timer = 0.01;
+    }
+    if (set && B.rounds.phase === 'timeover') {
+      if (!sawTimeover) hpAtEnd = o.hp;
+      sawTimeover = true;
+      minHp = Math.min(minHp, o.hp);
+    }
+  });
+  check(set && sawTimeover, 'GLPI + tempo esgotado: o tempo acabou com o rival pego');
+  check(minHp >= hpAtEnd - 0.01 && minHp > 0, `GLPI + tempo esgotado: o robô para de bater (${hpAtEnd.toFixed(2)} → ${minHp.toFixed(2)})`);
+}
+// ---- GLPI: o Ed cai por dano contínuo no meio do especial ----
+{
+  const { B, a, o } = setup('ed', 'thiago', 500);
+  let set = false, hungAfterKO = false, oppHit = false, hpO = 0;
+  run(B, 300, () => {
+    if (!set && a.glpi && a.glpi.held) {
+      set = true;
+      a.hp = 0.5;
+      a.smokeDot = 120;
+      hpO = o.hp;
+    }
+    if (set && B.rounds.phase === 'ko') {
+      if (B.rounds.t > 2 && (a.state === 'super' || a.y < 0 || a.glpi)) hungAfterKO = true;
+      if (o.hp < hpO - 0.01) oppHit = true;
+    }
+  });
+  check(set, 'GLPI + K.O. do Ed: o Ed foi pego pela fumaça pendurado');
+  check(!hungAfterKO, 'GLPI + K.O. do Ed: o Ed não fica pendurado nem no especial depois do K.O.');
+  check(!oppHit, 'GLPI + K.O. do Ed: o rival não apanha depois do K.O.');
 }
 console.log(fail ? `\n${fail} verificação(ões) falharam` : '\nespeciais novos ok');
 process.exitCode = fail ? 1 : 0;

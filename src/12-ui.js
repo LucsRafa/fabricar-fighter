@@ -165,6 +165,7 @@ FF.UI = (function () {
     let active = null;
     if (f.caged > 0) active = { text: `PRESO NA FUMAÇA  ${(f.caged / 60).toFixed(1)}s · −30 HP`, color: '#E6E9F2' };
     else if (f.smokeDot > 0) active = { text: `INTOXICADO  ${(f.smokeDot / 60).toFixed(1)}s · −2 HP/s`, color: '#C9CEDB' };
+    else if (f.glpi) active = { text: `CHAMADO NO GLPI  ${f.glpi.hits}/4`, color: '#14D9FF' };
     else if (f.uber) active = { text: `CHAMA O UBER  ${f.uber.passes}/4`, color: '#FFC531' };
     else if (f.tb) active = { text: `SAQUE DE TAMBORÉU  ${f.tb.hits}/8`, color: '#E3F27A' };
     else if (f.whip) active = { text: `CHICOTE DO PRAZO  ${f.whip.hits}/6`, color: '#A9C8F5' };

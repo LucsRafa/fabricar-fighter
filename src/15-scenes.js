@@ -817,6 +817,10 @@ FF.Scenes = (function () {
     const o = B.trainingOpts;
     const items = [{ label: 'Continuar', act: 'resume' }, { label: 'Lista de golpes', act: 'moves' }];
     if (B.training) {
+      // troca de personagem sem sair do treino (◀ ▶ ou confirmar para o próximo)
+      items.push({ label: `◀  Seu lutador: ${FF.Chars[this.opts.p1].name}  ▶`, act: 'p1char', size: 28 });
+      items.push({ label: `◀  Alvo: ${FF.Chars[this.opts.p2].name}  ▶`, act: 'p2char', size: 28 });
+      items.push({ label: 'Escolher na tela de seleção', act: 'select', size: 28 });
       items.push({ label: `Adversário: ${{ stand: 'Parado', block: 'Defende tudo', crouch: 'Agachado', cpu: 'CPU' }[o.dummy]}`, act: 'dummy', size: 28 });
       items.push({ label: `Vida infinita: ${o.infiniteLife ? 'Sim' : 'Não'}`, act: 'life', size: 28 });
       items.push({ label: `Barra infinita: ${o.infiniteMeter ? 'Sim' : 'Não'}`, act: 'meter', size: 28 });
@@ -863,6 +867,9 @@ FF.Scenes = (function () {
         if (e.type === 'down') { this.pauseSel = (this.pauseSel + 1) % items.length; FF.Audio.sfx('ui'); }
         if (e.type === 'ok') act = items[this.pauseSel].act;
         if (e.type === 'back' && !(e.code === 'Escape')) act = 'resume';
+        // ◀ ▶ na troca de personagem do treino
+        const cur = items[this.pauseSel] && items[this.pauseSel].act;
+        if ((e.type === 'left' || e.type === 'right') && (cur === 'p1char' || cur === 'p2char')) return this.swapChar(cur === 'p1char' ? 'p1' : 'p2', e.type === 'left' ? -1 : 1);
       }
       if (click && ms >= 0) act = items[ms].act;
       if (act) this.pauseAction(act);
@@ -883,6 +890,9 @@ FF.Scenes = (function () {
       case 'meter': o.infiniteMeter = !o.infiniteMeter; break;
       case 'hitbox': o.hitboxes = !o.hitboxes; break;
       case 'reset': B.trainingResetPos(); B.paused = false; break;
+      case 'p1char': this.swapChar('p1', 1); break;
+      case 'p2char': this.swapChar('p2', 1); break;
+      case 'select': S.go(new S.Select('training')); break;
       case 'restart': S.go(new S.Fight(this.opts)); break;
       case 'quit': {
         FF.Audio.hush();
@@ -892,6 +902,22 @@ FF.Scenes = (function () {
         break;
       }
     }
+  };
+  // treino: troca o lutador (p1) ou o alvo (p2) e recomeça na hora, mantendo as opções e a pausa aberta
+  S.Fight.prototype.swapChar = function (slot, d) {
+    const ids = FF.Chars.list;
+    const i = ids.indexOf(this.opts[slot]);
+    const opts = Object.assign({}, this.opts, { [slot]: ids[(i + d + ids.length) % ids.length] });
+    // paleta/skin escolhida no Visual, como na tela de seleção (espelho usa a cor alternativa)
+    opts.colors1 = FF.Modes.colorsFor(opts.p1);
+    opts.colors2 = opts.p1 !== opts.p2 ? FF.Modes.colorsFor(opts.p2) : null;
+    const next = new S.Fight(opts);
+    Object.assign(next.battle.trainingOpts, this.battle.trainingOpts);
+    next.battle.paused = true;
+    next.pauseSel = this.pauseSel;
+    next.pauseT = 12;
+    FF.Audio.sfx('ui');
+    S.go(next);
   };
   S.Fight.prototype.render = function (ctx) {
     const B = this.battle;
@@ -911,7 +937,8 @@ FF.Scenes = (function () {
       else {
         FF.Theme.metalText(ctx, 'PAUSA', W / 2, 200, 90, { metal: 'bronze', spacing: 14 });
         const items = this.pauseItems();
-        menuList(ctx, items, this.pauseSel, W / 2 - 260, 300, 520, 62, 14, this.rects);
+        const many = items.length > 8; // treino: lista longa, placas mais baixas
+        menuList(ctx, items, this.pauseSel, W / 2 - 300, many ? 260 : 300, 600, many ? 54 : 62, many ? 10 : 14, this.rects);
       }
       ctx.restore();
     }

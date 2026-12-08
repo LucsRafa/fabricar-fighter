@@ -105,6 +105,9 @@ FF.Fighter = (function () {
       this.whip = null;
       this.tb = null;
       this.uber = null;
+      this.glpi = null;
+      this.spinZ = 0;
+      this.bites = 0;
       this.smokeShot = null;
       this.squash = 0;
       this.rollPhase = null;
@@ -150,7 +153,7 @@ FF.Fighter = (function () {
       const allow = ALLOWED[this.state];
       if (!force && allow !== '*' && allow && !allow.includes(s)) return false;
       const prev = this.state;
-      if (prev === 'super' && s !== 'super' && (this.uber || this.smokeShot) && FF.Specials.abortSuper) FF.Specials.abortSuper(this);
+      if (prev === 'super' && s !== 'super' && (this.uber || this.smokeShot || this.glpi) && FF.Specials.abortSuper) FF.Specials.abortSuper(this, true);
       // guarda a pose de onde está saindo para misturar com a nova (só visual)
       const dur = BLEND[s] == null ? 5 : BLEND[s];
       if (dur > 0 && FF.Anim && this.def) {

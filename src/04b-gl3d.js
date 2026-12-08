@@ -399,7 +399,7 @@ void main(){
       bonesN.set(M.nrm(mats[b]), i * 9);
     });
     const mesh = skinMesh(sk);
-    const item = { mesh, m: M.mul(A, M.id()), col: [1, 1, 1], a: 1, shine: 14, emit: 0, bones, bonesN };
+    const item = { mesh, m: M.mul(A, M.id()), col: [1, 1, 1], a: 1, shine: 14, emit: 0, bones, bonesN, rim: sk.rim || null };
     return { item, chest: [(hip3[0] + neck3[0]) / 2, (hip3[1] + neck3[1]) / 2, 0] };
   }
 
@@ -467,6 +467,13 @@ void main(){
         const R0 = M.mul(M.T(v[0], v[1], v[2]), M.Rz(-0.2));
         put(meshes.box, M.mul(R0, M.S(10, 50, 28)), '#15151C', { shine: 80 });
         put(meshes.box, M.mul(R0, M.mul(M.T(-6, 1, 0), M.S(2, 42, 22))), '#7FE0FF', { emit: 1 });
+      } else if (f.prop === 'oreo') {
+        // bolacha recheada na mão
+        const v = P3({ x: J.fh.x + 10, y: J.fh.y - 14 }, zA + 12);
+        const R0 = M.mul(M.mul(M.T(v[0], v[1], v[2]), M.Ry(0.5)), M.Rx(Math.PI / 2)); // face da bolacha virada para a câmera
+        put(meshes.cyl, M.mul(R0, M.mul(M.T(0, 5, 0), M.S(22, 4.5, 22))), '#2A1B17', { shine: 30 });
+        put(meshes.cyl, M.mul(R0, M.S(20, 3.6, 20)), '#F4EFE6', { shine: 20 });
+        put(meshes.cyl, M.mul(R0, M.mul(M.T(0, -5, 0), M.S(22, 4.5, 22))), '#2A1B17', { shine: 30 });
       } else if (f.prop === 'laptop') {
         const m = { x: (J.fh.x + J.bh.x) / 2 + 12, y: (J.fh.y + J.bh.y) / 2 + 4 };
         const v = P3(m, 0);
@@ -600,7 +607,7 @@ void main(){
     ell(P3(J.sb, -zA * 0.9), (uw / 2) * 1.1 * (isM ? pump : 1), (uw / 2) * 1.05 * (isM ? pump : 1), (uw / 2) * 1.05, sleeveUpperBack, { shine: 8 });
     // pescoço
     const headC = P3(J.head, 0);
-    const neckR = { andinho: 9, marcelao: 19, jailson: 8, thiago: 12, marcus: 12, tom: 10, rodolfo: 14 }[f.id] || 10;
+    const neckR = { andinho: 9, marcelao: 19, jailson: 8, thiago: 12, marcus: 12, tom: 10, rodolfo: 14, ed: 12 }[f.id] || 10;
     capsule(neck3, [headC[0] + (neck3[0] - headC[0]) * 0.4, headC[1] + (neck3[1] - headC[1]) * 0.4, 0], neckR, c.skin, { shine: 16 });
     // acessórios do tronco
     if (f.id === 'andinho') {
@@ -612,7 +619,13 @@ void main(){
       // gola careca da camiseta
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0], neck3[1] - 2, 0), M.Rx(Math.PI / 2 + 0.2)), M.S(neckR + 5, neckR + 5, (neckR + 5) * 1.3)), c.shade, { shine: 6 });
     }
-    if (f.id === 'tom') {
+    if (f.id === 'ed') {
+      // cordão azul do crachá
+      const bp = along(0.5, chestR * tDepth * 0.2);
+      capsule([neck3[0] + 4, neck3[1] - 6, chestR * tDepth * 0.42], [bp[0] + chestR * 0.8, bp[1] + 14, chestR * tDepth * 0.52], 2.2, c.accent);
+      put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.82, bp[1], chestR * tDepth * 0.55), M.S(5, 28, 22)), '#F3F6FF', { shine: 10 });
+    }
+    if (f.id === 'tom' || f.id === 'ed') {
       // gola da camisa social + botões
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0], neck3[1] - 4, 0), M.Rx(Math.PI / 2 + 0.25)), M.S(13, 13, 22)), c.light, { shine: 20 });
       for (const k of [0.22, 0.42, 0.62, 0.8]) {
@@ -737,6 +750,22 @@ void main(){
       for (const z of [0.38, -0.38]) hput(meshes.ring, M.mul(M.T(...hp(0.97, 0.12, z)), M.mul(M.Ry(Math.PI / 2), M.S(0.24 * r, 0.24 * r, 0.24 * r))), '#15151C', { shine: 80 });
       hbox([0.99, 0.14, 0], 0.04, 0.04, 0.3, '#15151C');
       for (const z of [0.62, -0.62]) hbox([0.45, 0.16, z * 1.05], 0.9, 0.04, 0.04, '#15151C');
+    } else if (f.id === 'ed') {
+      // cabelo crespo curtinho: calota baixa com cachinhos
+      hell([-0.14, 0.34, 0], 0.9, 0.7, 0.97, c.hair, { shine: 6 });
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        hell([-0.14 + Math.cos(a) * 0.62, 0.78 + Math.sin(i * 2.3) * 0.06, Math.sin(a) * 0.66], 0.2, 0.18, 0.2, c.hair, { shine: 6 });
+      }
+      hell([-0.1, 0.92, 0], 0.5, 0.2, 0.55, c.hair, { shine: 6 });
+      // barba cheia (queixo, mandíbula e costeletas) e bigode
+      hell([0.32, -0.56, 0], 0.7, 0.56, 1.0, c.hair, { shine: 4 });
+      hell([0.62, -0.86, 0], 0.36, 0.3, 0.5, c.hair, { shine: 4 });
+      hell([0.02, -0.12, 0.86], 0.22, 0.46, 0.15, c.hair, { shine: 4 });
+      hell([0.02, -0.12, -0.86], 0.22, 0.46, 0.15, c.hair, { shine: 4 });
+      hell([0.9, -0.32, 0], 0.1, 0.07, 0.36, c.hair, { shine: 4 });
+      // sorriso aberto (dentes) por cima da barba
+      if (face !== 'shout' && face !== 'hurt' && face !== 'yawn' && face !== 'shock') hell([0.9, -0.5, 0], 0.06, 0.06, 0.3, '#F7F7FB', { shine: 60 });
     } else if (f.id === 'vitor') {
       // cabelo do Jailson (laterais e nuca baixinhos), com um pouco mais em cima
       hell([-0.42, -0.05, 0], 0.62, 0.55, 0.98, c.hair, { shine: 20 });
@@ -809,8 +838,10 @@ void main(){
       gl.uniform4f(L.uColor, it.col[0], it.col[1], it.col[2], it.a);
       gl.uniform1f(L.uShine, it.shine);
       gl.uniform1f(L.uEmit, it.emit);
+      if (it.rim) gl.uniform3f(L.uRim, it.rim[0], it.rim[1], it.rim[2]); // contorno próprio (robô GLPI: azul)
       gl.drawElements(gl.TRIANGLES, it.mesh.n, it.mesh.type || gl.UNSIGNED_SHORT, 0);
       if (it.bones) gl.uniform1f(L.uSkin, 0);
+      if (it.rim) gl.uniform3f(L.uRim, rim[0], rim[1], rim[2]);
     };
     gl.disable(gl.BLEND);
     for (const it of items) if (it.a >= 1) draw(it);
@@ -840,7 +871,8 @@ void main(){
     if (!G.ok) return null;
     const m = ctx.getTransform();
     const facing = m.a < 0 ? -1 : 1;
-    const actor = M.mul(M.Ry(-G.yaw * facing), M.S(facing, 1, 1));
+    // spinZ: o Ed usado de espada gira em volta dos pés
+    const actor = M.mul(M.mul(M.Ry(-G.yaw * facing), M.S(facing, 1, 1)), f.spinZ ? M.Rz(f.spinZ) : M.id());
     const built = buildActor(f, p, { actor });
     if (flash) for (const it of built.items) {
       it.col = [1, 1, 1];
@@ -864,11 +896,11 @@ void main(){
     const items = [];
     list.forEach((e, i) => {
       const h = FF.Chars[e.f.id].height;
-      const ext = h * 1.05;
+      const ext = h * (e.f.spinZ ? 1.25 : 1.05);
       x0 = Math.min(x0, e.fx - ext * e.s);
       x1 = Math.max(x1, e.fx + ext * e.s);
       y0 = Math.min(y0, e.fy - h * 1.45 * e.s);
-      y1 = Math.max(y1, e.fy + h * 0.15 * e.s);
+      y1 = Math.max(y1, e.fy + h * (e.f.spinZ ? 1.25 : 0.15) * e.s); // girado, o corpo passa abaixo dos pés
       const O = M.mul(M.T((e.fx - ref.fx) / s, -(e.fy - ref.fy) / s, i * 160), M.S(e.s / s, e.s / s, e.s / s));
       for (const it of e.built.items) {
         it.m = M.mul(O, it.m);

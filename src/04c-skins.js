@@ -9,7 +9,34 @@ FF.Skins = (function () {
   const DEFS = {
     'andinho-marujo': { char: 'andinho', name: 'Escudeiro Marujo', file: 'skins/marcelo_mexilhao_zinho.glb' },
     'marcelao-heroi': { char: 'marcelao', name: 'Herói Aposentado', file: 'skins/anderson_homem_sereia.glb' },
+    // robô do especial do Ed (não é skin escolhível): peças com nome "L_upper_arm" e cor no material
+    'glpi-robo': { char: 'glpi', npc: true, name: 'Robô GLPI', file: 'skins/glpi_robo.glb', rename: renameGlpi, matColor: true, rim: [0.25, 0.6, 1.0] },
   };
+  // nomes das peças do robô GLPI -> vocabulário que o rig entende (o lado sai da posição)
+  function renameGlpi(raw) {
+    const n = raw.replace(/^[LR]_/, '');
+    if (n === 'pelvis') return 'hip';
+    if (n === 'pelvis_front') return 'belt';
+    if (/^waist/.test(n)) return 'waist';
+    if (n === 'neck') return 'neck';
+    if (n === 'helmet') return 'head';
+    if (/^(helmet_|visor|eye|smile|earcup|ear_led|microphone|antenna)/.test(n)) return 'head_' + n;
+    if (n === 'shoulder_joint') return 'shoulder';
+    if (/^shoulder_/.test(n)) return 'shoulder_' + n;
+    if (/^upper_arm/.test(n)) return 'arm_upper';
+    if (n === 'elbow') return 'elbow';
+    if (/^forearm/.test(n)) return 'arm_fore';
+    if (n === 'wrist_cuff') return 'glove_cuff';
+    if (/^(palm|finger)/.test(n)) return 'glove_' + n;
+    if (/^thumb/.test(n)) return 'thumb';
+    if (n === 'thigh') return 'leg_thigh';
+    if (n === 'knee_joint') return 'knee';
+    if (/^knee_/.test(n)) return 'knee_plate';
+    if (/^(shin|ankle)/.test(n)) return 'leg_' + n;
+    if (n === 'boot') return 'boot_sole';
+    if (n === 'boot_light') return 'boot_toe';
+    return 'body_' + n; // peito, letreiro, gola, ventilação: tronco
+  }
   // ordem fixa dos ossos (índice usado no shader)
   const BONES = ['torso', 'head', 'upF', 'loF', 'upB', 'loB', 'thF', 'shF', 'ftF', 'thB', 'shB', 'ftB', 'hdF', 'hdB'];
   const BI = {};
@@ -24,7 +51,7 @@ FF.Skins = (function () {
   const cache = {}; // id -> { state: 'loading' | 'ready' | 'error', data }
 
   // ---------- leitura do .glb (glTF 2.0 binário) ----------
-  function parse(buf) {
+  function parse(buf, def) {
     const dv = new DataView(buf);
     if (dv.getUint32(0, true) !== 0x46546c67) throw new Error('arquivo não é .glb');
     const jl = dv.getUint32(12, true);
@@ -50,7 +77,7 @@ FF.Skins = (function () {
     const parts = [];
     for (const m of json.meshes) {
       // "Anderson_HomemSereia_glove_palm_055" -> "glove_palm"
-      const name = (m.name || '').replace(/^[^_]+_[^_]+_/, '').replace(/_\d+$/, '');
+      const name = def && def.rename ? def.rename(m.name || '') : (m.name || '').replace(/^[^_]+_[^_]+_/, '').replace(/_\d+$/, '');
       for (const pr of m.primitives) {
         if (pr.mode != null && pr.mode !== 4) continue;
         const P = read(pr.attributes.POSITION).arr;
@@ -63,7 +90,10 @@ FF.Skins = (function () {
           pos[k * 3 + 2] = -P[k * 3];
         }
         const col = new Float32Array(nv * 3).fill(0.8);
-        if (pr.attributes.COLOR_0 != null) {
+        const mat = def && def.matColor && pr.material != null && json.materials ? json.materials[pr.material] : null;
+        const bc = mat && mat.pbrMetallicRoughness && mat.pbrMetallicRoughness.baseColorFactor;
+        if (bc) for (let k = 0; k < nv; k++) col.set([bc[0], bc[1], bc[2]], k * 3);
+        else if (pr.attributes.COLOR_0 != null) {
           const C = read(pr.attributes.COLOR_0);
           for (let k = 0; k < nv; k++) for (let c = 0; c < 3; c++) col[k * 3 + c] = C.arr[k * C.n + c];
         }
@@ -198,7 +228,9 @@ FF.Skins = (function () {
         return r.arrayBuffer();
       })
       .then((buf) => {
-        cache[id] = { state: 'ready', data: parse(buf) };
+        const data = parse(buf, d);
+        if (d.rim) data.rim = d.rim;
+        cache[id] = { state: 'ready', data };
       })
       .catch((err) => {
         console.warn('skin 3D "' + id + '" não carregou: o boneco usa o modelo padrão.', err);
@@ -214,7 +246,7 @@ FF.Skins = (function () {
   function preload() {
     for (const id in DEFS) get(id);
   }
-  const forChar = (charId) => Object.keys(DEFS).filter((k) => DEFS[k].char === charId).map((k) => Object.assign({ id: k }, DEFS[k]));
+  const forChar = (charId) => Object.keys(DEFS).filter((k) => DEFS[k].char === charId && !DEFS[k].npc).map((k) => Object.assign({ id: k }, DEFS[k]));
 
   return { DEFS, BONES, BI, get, preload, forChar, parse };
 })();

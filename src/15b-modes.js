@@ -63,7 +63,7 @@ FF.Modes = (function () {
     if (!k || k === 'default') return null;
     if (k === 'alt') return Object.assign({}, CH()[id].alt);
     // skin 3D (liberada desde o início): o modelo .glb substitui o boneco no 3D
-    if (k.indexOf('skin:') === 0) return FF.Skins && FF.Skins.DEFS[k.slice(5)] ? { model3d: k.slice(5) } : null;
+    if (k.indexOf('skin:') === 0) return FF.Skins && FF.Skins.DEFS[k.slice(5)] && !FF.Skins.DEFS[k.slice(5)].npc ? { model3d: k.slice(5) } : null;
     const p = PALETTES.find((p) => p.id === k);
     return p && Save.has(p.id) ? Object.assign({}, p.c) : null;
   }
@@ -77,6 +77,7 @@ FF.Modes = (function () {
     marcus: 'Ficha de RH · Marcus. Vai de cadeira de escritório até a copa rolando. Recorde: 4,2 segundos.',
     tom: 'Ficha de RH · Tom. O chicote é metafórico. O prazo, infelizmente, não.',
     rodolfo: 'Ficha de RH · Rodolfo. Defende que tamboréu é reunião de alinhamento ao ar livre.',
+    ed: 'Ficha de RH · Ed. Analista de TI. Abre chamado no GLPI com uma mão e come biscoito com a outra. O teclado dele tem mais farelo que tecla.',
   };
   function vaultItems() {
     const items = [];
@@ -170,6 +171,7 @@ FF.Modes = (function () {
     marcus: 'O Marcus atropelou o bug com a cadeira e seguiu rolando até a copa. O corredor foi renomeado em sua homenagem: Via Expressa Marcus.',
     tom: 'O Tom cumpriu o prazo, desligou o bug e marcou uma retrospectiva para discutir por que o bug existia. A reunião ainda está acontecendo.',
     rodolfo: 'O Rodolfo sacou o bug para fora do servidor. A diretoria aprovou o tamboréu como reunião oficial de sexta-feira.',
+    ed: 'O Ed abriu um chamado contra o Bug de Produção e o robô GLPI resolveu no primeiro atendimento. O SLA nunca esteve tão bom. O pacote de biscoito acabou.',
   };
   function towerLadder(p1) {
     const others = CH().list.filter((id) => id !== p1);

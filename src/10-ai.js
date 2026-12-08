@@ -186,6 +186,12 @@ FF.AI = (function () {
         else this.push([{ d: 4, n: 16 }]);
         return;
       }
+      // Ed chamando o GLPI: foge do robô (quem pula alto ou está longe escapa)
+      if (p.state === 'super' && p.glpi && !p.glpi.caught && p.glpi.bot) {
+        if (U.chance(0.4)) this.push([{ d: 7, n: 4 }]);
+        else this.push([{ d: 4, n: 14 }]);
+        return;
+      }
       // defesa contra ataques
       if (p.attacking && dist > 180 && dist < 420 && !p.grab && U.chance(0.18 * L.block)) {
         this.push([{ d: 5, n: 2, b: [U.choice(['stIn', 'stOut'])] }, { d: 5, n: 12 }]);
