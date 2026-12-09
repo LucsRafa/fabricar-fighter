@@ -46,6 +46,11 @@ FF.Anim = (function () {
     crouch: BASE.andinho.crouch,
     jump: BASE.andinho.jump,
   };
+  BASE.lucas = {
+    stance: { lean: 7, head: -3, fa1: 50, fa2: 106, ba1: 32, ba2: 112, fl1: 24, fl2: -22, bl1: -22, bl2: -12, rot: 0 },
+    crouch: BASE.andinho.crouch,
+    jump: BASE.andinho.jump,
+  };
   // robô GLPI: postura reta, braços abertos do corpo
   BASE.glpi = {
     stance: { lean: 0, head: 0, fa1: 14, fa2: 18, ba1: 10, ba2: 16, fl1: 10, fl2: -4, bl1: -10, bl2: -4, rot: 0 },
@@ -1370,6 +1375,88 @@ FF.Anim = (function () {
     }
     ctx.restore();
   }
+  // Lucas (ADM): cabelo baixinho, boné preto virado pra trás, barba rala
+  function drawHeadLucas(ctx, h, r, ang, c, face) {
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate((180 - ang) * D);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.95, r * 1.04, 0, 0, Math.PI * 2);
+    ctx.fillStyle = c.skin;
+    ctx.fill();
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    // cabelo baixinho na lateral (aparece embaixo do boné)
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.2, -r * 0.22, r * 0.78, r * 0.5, 0, Math.PI * 0.95, Math.PI * 1.75);
+    ctx.fillStyle = c.hair;
+    ctx.fill();
+    // boné virado pra trás: copa + aba apontando para a nuca
+    const cap = c.accent || '#1A1A20';
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.06, -r * 0.48, r * 0.98, r * 0.66, 0, Math.PI * 1.0, Math.PI * 2.0);
+    ctx.closePath();
+    ctx.fillStyle = cap;
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.86, -r * 0.5);
+    ctx.quadraticCurveTo(-r * 1.5, -r * 0.42, -r * 1.62, -r * 0.24);
+    ctx.lineTo(-r * 0.84, -r * 0.34);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // fecho do boné na testa
+    ctx.fillStyle = c.hair;
+    ctx.fillRect(r * 0.42, -r * 0.6, r * 0.22, r * 0.12);
+    circle(ctx, { x: -r * 0.12, y: r * 0.05 }, r * 0.2, c.skinShade, 3);
+    // barba rala e bigodinho
+    ctx.globalAlpha = 0.45;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.0, r * 0.2);
+    ctx.quadraticCurveTo(r * 0.1, r * 0.95, r * 0.55, r * 1.0);
+    ctx.quadraticCurveTo(r * 0.9, r * 0.9, r * 0.92, r * 0.5);
+    ctx.lineTo(r * 0.8, r * 0.56);
+    ctx.quadraticCurveTo(r * 0.55, r * 0.8, r * 0.3, r * 0.62);
+    ctx.quadraticCurveTo(r * 0.14, r * 0.4, r * 0.12, r * 0.2);
+    ctx.closePath();
+    ctx.fillStyle = c.hair;
+    ctx.fill();
+    ctx.fillRect(r * 0.5, r * 0.3, r * 0.4, r * 0.07);
+    ctx.globalAlpha = 1;
+    // olho
+    circle(ctx, { x: r * 0.62, y: -r * 0.1 }, r * 0.14, '#FFFFFF', 2.5);
+    ctx.fillStyle = '#2A1810';
+    ctx.beginPath();
+    ctx.arc(r * 0.68, -r * 0.1, r * 0.075, 0, Math.PI * 2);
+    ctx.fill();
+    // sobrancelha (arqueada quando está zoando)
+    ctx.fillStyle = c.hair;
+    ctx.save();
+    ctx.translate(r * 0.65, -r * 0.3);
+    ctx.rotate(face === 'smug' ? -0.25 : 0);
+    ctx.fillRect(-r * 0.2, -r * 0.04, r * 0.4, r * 0.08);
+    ctx.restore();
+    // boca: sorrisinho de canto ou aberta
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (face === 'shout' || face === 'hurt') {
+      ctx.ellipse(r * 0.68, r * 0.5, r * 0.15, r * 0.13, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#5A1020';
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.moveTo(r * 0.5, r * 0.46);
+      ctx.quadraticCurveTo(r * 0.7, r * 0.6, r * 0.9, r * 0.38);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // bolacha recheada (preta com creme): usada na mão do Ed e no projétil
   function drawCookie(ctx, x, y, rad, spin, bitten) {
     ctx.save();
@@ -1399,6 +1486,7 @@ FF.Anim = (function () {
 
   const HEADS = {
     ed: drawHeadEd,
+    lucas: drawHeadLucas,
     rodolfo: drawHeadRodolfo,
     tom: drawHeadTom,
     marcus: drawHeadMarcus,
@@ -1617,6 +1705,22 @@ FF.Anim = (function () {
       ctx.textBaseline = 'middle';
       ctx.fillText('QA', 0, 1);
       ctx.restore();
+    } else if (f.id === 'lucas') {
+      seg(ctx, J.neck, J.head, 14, c.skin);
+      const tp = torsoPoly(J, dm.chest, dm.waist);
+      poly(ctx, tp, c.main);
+      shadeTorso(ctx, tp);
+      // correntinha prata com plaquinha
+      const q = { x: J.hip.x + (J.neck.x - J.hip.x) * 0.62 + 12, y: J.hip.y + (J.neck.y - J.hip.y) * 0.62 };
+      ctx.strokeStyle = c.chain || '#D7DBE3';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(J.neck.x - 6, J.neck.y + 4);
+      ctx.quadraticCurveTo(q.x - 6, q.y - 6, q.x, q.y);
+      ctx.quadraticCurveTo(q.x + 10, q.y - 14, J.neck.x + 12, J.neck.y + 2);
+      ctx.stroke();
+      ctx.fillStyle = c.chain || '#D7DBE3';
+      ctx.fillRect(q.x - 4, q.y, 8, 11);
     } else if (f.id === 'tom' || f.id === 'ed') {
       seg(ctx, J.neck, J.head, 14, c.skin);
       const tp = torsoPoly(J, dm.chest, dm.waist);

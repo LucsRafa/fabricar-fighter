@@ -32,7 +32,7 @@ FF.Battle = (function () {
       gg.fillRect(0, 0, 840, 840);
       return c;
     };
-    FF.Chars.list.forEach((id) => (SPR[id] = glow(FF.Chars[id].look.glow)));
+    FF.Chars.list.concat(FF.Chars.secret || []).forEach((id) => (SPR[id] = glow(FF.Chars[id].look.glow)));
     SPR.heal = glow('rgba(124,255,138,0.22)');
     SPR.smoke = glow('rgba(220,224,236,0.20)');
     return SPR;
@@ -116,6 +116,7 @@ FF.Battle = (function () {
       this.projectiles.length = 0;
       this.stands.length = 0;
       this.freeze = null;
+      this.cine = null;
       this.darkT = 0;
       this.smokeT = 0;
       this.combos = [null, null];
@@ -237,6 +238,7 @@ FF.Battle = (function () {
       this.projectiles.length = 0;
       this.stands.length = 0;
       this.freeze = null;
+      this.cine = null;
     }
     cycleDummy() {
       const order = ['stand', 'block', 'crouch', 'cpu'];
@@ -268,6 +270,7 @@ FF.Battle = (function () {
       if (this.darkT > 0) this.darkT--;
       if (this.smokeT > 0) this.smokeT--;
       if (this.winPop && this.winPop.t > 0) this.winPop.t--;
+      for (const f of this.f) if (f.cryT > 0) FF.Specials.cryTick(this, f);
       // fechamento: durante a cena final o resto da luta fica parado
       if (this.finisher && this.finisher.update()) {
         this.fx.update();
@@ -289,7 +292,8 @@ FF.Battle = (function () {
         const o = this.freeze.owner;
         o.update();
         for (const s of this.stands) if (s.owner === o) s.update(this);
-        if (--this.freeze.t <= 0) {
+        // (o especial pode ter encerrado o congelamento sozinho, como o do Lucas)
+        if (this.freeze && --this.freeze.t <= 0) {
           this.freeze = null;
           this.cam.zoomTo(1, null);
         }
@@ -560,6 +564,11 @@ FF.Battle = (function () {
       ctx.restore();
     }
     render(ctx) {
+      // cena de anime do Lucas cobrindo a tela: não gasta nada desenhando a arena por baixo
+      if (FF.Specials.cineCovers(this)) {
+        FF.Specials.drawCine(ctx, this);
+        return;
+      }
       const cam = this.cam;
       // arena 3D de verdade (perspectiva) atrás de tudo
       const gl3d = this.use3D() && FF.GL.drawArena(ctx, this.arena.items(), this.arena.view(cam), this.arena.proj(cam, cam.sx, cam.sy), this.arena.def.clear, this.time);
@@ -658,6 +667,7 @@ FF.Battle = (function () {
       // vinheta
       ctx.drawImage(sprites().vig, 0, 0);
       FF.UI.hud(ctx, this);
+      if (this.cine) FF.Specials.drawCine(ctx, this);
       if (this.finisher) this.finisher.render(ctx);
       else if (this.finishResult && this.rounds.phase === 'matchEnd' && this.finishResult.coins) {
         FF.text(ctx, `+${this.finishResult.coins} Commits`, W / 2, 640, { size: 40, color: '#FFC531', lw: 8 });

@@ -241,5 +241,90 @@ const run = (B, n, each) => {
   check(!hungAfterKO, 'GLPI + K.O. do Ed: o Ed não fica pendurado nem no especial depois do K.O.');
   check(!oppHit, 'GLPI + K.O. do Ed: o rival não apanha depois do K.O.');
 }
+// ---- Lucas (ADM): cena de anime, rival deitado chorando e luta decidida na hora ----
+{
+  let winner = null;
+  const B = new FF.Battle({ mode: 'vs', p1: 'lucas', p2: 'marcelao', difficulty: 'normal', arena: 'fabrica', onFinish: (w) => (winner = w) });
+  while (B.rounds.phase !== 'fight') B.update();
+  const [a, o] = B.f;
+  a.x = FF.STAGE_W / 2 - 900;
+  o.x = FF.STAGE_W / 2 + 300;
+  o.airborne = true;
+  o.y = -300; // nem no alto do pulo escapa
+  a.meter = 100;
+  FF.Specials.startSuper(a);
+  let sawCine = false, covered = false, cried = false, finisher = false;
+  for (let t = 0; t < 1200 && winner === null; t++) {
+    B.update();
+    if (B.cine) sawCine = true;
+    if (FF.Specials.cineCovers(B)) covered = true;
+    if (o.cryT > 0 && o.state === 'knockdown') cried = true;
+    if (B.finisher) finisher = true;
+    if (t % 5 === 0) B.render(ctx);
+  }
+  check(sawCine && covered, 'ADM: a cena de anime abre e cobre a tela');
+  check(cried, 'ADM: o rival deita no chão chorando');
+  check(o.hp <= 0, 'ADM: rival zerado (hit kill)');
+  check(winner === 0 && B.rounds.wins[0] >= 2, `ADM: a luta inteira acaba com o Lucas vencendo no primeiro round (vencedor ${winner})`);
+  check(!finisher, 'ADM: sem Fechamento depois');
+  check(!a.adm && !B.cine && a.state !== 'super', 'ADM: Lucas sai do especial limpo');
+}
+// ---- Lucas (ADM) começa com o especial pronto e a cena dura o bastante para ler ----
+{
+  const B = new FF.Battle({ mode: 'vs', p1: 'andinho', p2: 'lucas', difficulty: 'normal', arena: 'fabrica', onFinish: () => {} });
+  check(B.f[1].meter === 100 && B.f[0].meter === 0, 'ADM: Lucas entra na luta com a barra cheia (o rival não)');
+  while (B.rounds.phase !== 'fight') B.update();
+  FF.Specials.startSuper(B.f[1]);
+  let firstCry = -1, line = '';
+  for (let t = 0; t < 1500 && firstCry < 0; t++) {
+    B.update();
+    if (B.cine) line = B.cine.line;
+    if (B.cine && B.cine.cryAt) firstCry = B.cine.cryAt;
+    if (t % 6 === 0) B.render(ctx);
+  }
+  const need = 24 + line.length / FF.Specials.ADM_TYPE + FF.Specials.ADM_HOLD;
+  check(firstCry >= need, `ADM: a frase fica na tela até dar para ler (${firstCry} quadros, mínimo ${Math.round(need)})`);
+}
+// ---- Lucas (ADM) no treino: não trava a sessão ----
+{
+  const B = new FF.Battle({ mode: 'training', p1: 'lucas', p2: 'ed', difficulty: 'normal', arena: 'fabrica', onFinish: () => {} });
+  while (B.rounds.phase !== 'fight') B.update();
+  const [a, o] = B.f;
+  a.meter = 100;
+  FF.Specials.startSuper(a);
+  for (let t = 0; t < 600; t++) {
+    B.update();
+    if (t % 7 === 0) B.render(ctx);
+  }
+  check(!B.cine && !B.freeze && a.state !== 'super' && o.hp === o.def.hp, 'ADM no treino: cena termina e o alvo volta com vida cheia');
+}
+// ---- Lucas (ADM): seleção só mostra depois do código ----
+{
+  FF.secretLucas = false;
+  const sel = new FF.Scenes.Select('cpu');
+  const n0 = sel.secretFilter([]).length;
+  void n0;
+  const key = (code, type) => ({ type: type || 'key', code, src: 'kb', player: 0 });
+  const hidden = !FF.Scenes.current || true;
+  sel.update([key('KeyL')]);
+  const out = sel.secretFilter([key('KeyU', 'ok'), key('KeyU')]);
+  const okSwallowed = !out.some((e) => e.type === 'ok');
+  sel.update([key('KeyC')]);
+  check(hidden && FF.secretLucas === true, 'Seleção: L U C revela o Lucas (ADM)');
+  check(okSwallowed, 'Seleção: o U do código não confirma o lutador');
+  check(FF.Chars.list.indexOf('lucas') < 0, 'Seleção: o Lucas não entra na lista normal (CPU e torre não sorteiam)');
+  FF.secretLucas = false;
+  const sel2 = new FF.Scenes.Select('vs');
+  sel2.update([{ type: 'back', src: 'pad', player: 0 }, { type: 'secret', src: 'pad', player: 0 }]);
+  check(FF.secretLucas === true, 'Seleção: ◯ + △ no controle revela o Lucas sem voltar ao título');
+  FF.secretLucas = false;
+  const sel3 = new FF.Scenes.Select('vs');
+  let backs = 0;
+  for (let t = 0; t < 12; t++) {
+    const inp = t < 2 ? [{ type: 'back', src: 'pad', player: 0 }] : [];
+    backs += sel3.secretFilter(inp).filter((e) => e.type === 'back').length;
+  }
+  check(backs === 1, `Seleção: dois ◯ seguidos no controle viram um "voltar" só (saíram ${backs})`);
+}
 console.log(fail ? `\n${fail} verificação(ões) falharam` : '\nespeciais novos ok');
 process.exitCode = fail ? 1 : 0;

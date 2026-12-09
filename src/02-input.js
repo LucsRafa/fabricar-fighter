@@ -158,8 +158,11 @@ FF.Input = (function () {
     up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'], left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'],
     ok: ['Enter', 'Space', 'KeyU', 'KeyJ', 'NumpadEnter'], back: ['Escape', 'Backspace'],
   };
+  const padSecret = {};
+  let menuTick = 0;
   I.menuEvents = function () {
     const ev = [];
+    menuTick++;
     while (menuQueue.length) {
       const code = menuQueue.shift();
       for (const k in MENU_KEYS) if (MENU_KEYS[k].includes(code)) ev.push({ type: k, src: 'kb', code, player: playerForCode(code) });
@@ -178,6 +181,16 @@ FF.Input = (function () {
           if (rep[k] > 22 && rep[k] % 6 === 0) ev.push({ type, src: 'pad', player: slot });
         }
       };
+      // ◯ + △ (B + Y no Xbox) apertados juntos (as duas bordas em até 7 quadros): código do
+      // personagem secreto. △ já segurado + ◯ continua sendo "voltar".
+      const sc = padSecret[gp.index] || (padSecret[gp.index] = { mk: -99, mp: -99, fired: false });
+      if (r.mk && !prev.mk) sc.mk = menuTick;
+      if (r.mp && !prev.mp) sc.mp = menuTick;
+      if (r.mk && r.mp && !sc.fired && Math.abs(sc.mk - sc.mp) <= 7) {
+        sc.fired = true;
+        ev.push({ type: 'secret', src: 'pad', player: slot });
+      }
+      if (!r.mk || !r.mp) sc.fired = false;
       edge('up', 'up'); edge('down', 'down'); edge('left', 'left'); edge('right', 'right');
       edge('lk', 'ok'); edge('mk', 'back'); edge('grab', 'grabBtn'); edge('start', 'pause'); edge('select', 'select');
       padPrev[gp.index] = r;

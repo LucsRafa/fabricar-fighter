@@ -23,7 +23,7 @@ FF.Specials = (function () {
     B.stats.supers[f.id] = (B.stats.supers[f.id] || 0) + 1;
     FF.Audio.sfx('superStart');
     const sup = f.def.super;
-    const freeze = { cladiio: 80, uber: 100, tester: 60, fumada: 74, rolamento: 40, chicote: 34, tamboreu: 34, glpi: 56 }[sup] || 70;
+    const freeze = { cladiio: 80, uber: 100, tester: 60, fumada: 74, rolamento: 40, chicote: 34, tamboreu: 34, glpi: 56, adm: 600 }[sup] || 70;
     B.startFreeze(f, freeze);
     B.cam.zoomTo(sup === 'cladiio' ? 1.22 : 1.25, f.x);
   };
@@ -37,6 +37,7 @@ FF.Specials = (function () {
     else if (sup === 'chicote') S.chicoteUpdate(f);
     else if (sup === 'tamboreu') S.tamboreuUpdate(f);
     else if (sup === 'glpi') S.glpiUpdate(f);
+    else if (sup === 'adm') S.admUpdate(f);
     else S.fumadaUpdate(f);
   };
 
@@ -1247,6 +1248,240 @@ FF.Specials = (function () {
   // solta o rival: no fim ele é arremessado de leve e cai
   // saída única do especial quando ele é interrompido (golpe, fim de round, Fechamento):
   // solta o rival pego pelo Uber e limpa tudo o que o especial deixou na tela
+  // ---------------- LUCAS (ADM): Acesso de ADM ----------------
+  // cena de anime (só 2D, cobre a tela; a arena nem é desenhada enquanto isso), o rival
+  // ouve umas verdades, deita no chão chorando e perde a luta inteira. Não tem como escapar.
+  // tempo da cena: a fala é digitada devagar, fica na tela ~2 s depois de pronta e só corta para o
+  // choro quando a voz termina (no máximo 7 s a mais, se o navegador não avisar o fim da fala)
+  S.ADM_TYPE = 0.42; // letras por quadro (~25 por segundo)
+  S.ADM_HOLD = 120; // quadros parados com a frase inteira na tela
+  S.ADM_CRY = 170; // quadros do close do rival chorando
+  const ADM_ROAST = {
+    andinho: 'Pede pro Cladiio te ensinar a lutar, porque programar você já não sabe!',
+    marcelao: 'Muito músculo e nenhum try/catch. Vai treinar lógica, monstro!',
+    jailson: 'Você testa tudo, menos a própria coragem!',
+    thiago: 'PHP em 2026? Nem a fumaça aguenta esse legado!',
+    marcus: 'Teu código compila, carrega... e sai rolando pro lixo!',
+    tom: 'Abre uma HU pra aprender a lutar, porque prazo você não cumpre!',
+    rodolfo: 'Vai jogar tamboréu, porque deploy você só derruba!',
+    ed: 'Larga o biscoito e vai fechar teus chamados atrasados!',
+    lucas: 'Eu sou o ADM original. Você é só um fork sem permissão!',
+  };
+  const ADM_GENERIC = ['Teu código é tão ruim que o linter pediu demissão!', 'Commit direto na main e ainda culpa o estagiário?!', 'Seu PR tem 3 mil linhas e zero teste. Vergonha!'];
+  S.admUpdate = function (f) {
+    const B = f.battle;
+    const t = f.superFrame++;
+    const o = f.opp;
+    f.vx = 0;
+    if (!f.adm) {
+      f.adm = { done: false };
+      f.face = 'smug';
+      B.message('ACESSO DE ADM!', f.slot, 'callout');
+      FF.Audio.sfx('whooshH');
+    }
+    if (t === 14) {
+      const line = ADM_ROAST[o.id] || U.choice(ADM_GENERIC);
+      const c = (B.cine = { t: 0, f, o, line, lines: null, spoken: false, cryAt: 0 });
+      c.typed = 24 + Math.ceil(line.length / S.ADM_TYPE);
+      FF.Audio.sfx('superStart');
+      // voz um pouco mais lenta para dar para entender; a cena espera ela terminar
+      const u = FF.Audio.speak(line, { pitch: f.def.voice.pitch, rate: 0.92, onend: () => (c.spoken = true) });
+      if (!u) c.spoken = true;
+    }
+    if (B.cine && B.cine.f === f) {
+      const c = B.cine;
+      c.t++;
+      if (!c.cryAt) {
+        if ((c.t >= c.typed + S.ADM_HOLD && c.spoken) || c.t >= c.typed + 420) {
+          c.cryAt = c.t;
+          FF.Audio.sfx('ko', 0.5);
+          FF.Audio.speak('Buááá! Não é justo!', { pitch: (o.def.voice.pitch || 1) * 1.15, rate: 0.95 });
+        }
+      } else if (c.t >= c.cryAt + S.ADM_CRY) S.admFinish(f);
+    }
+    if (t > 1500) S.admFinish(f); // trava de segurança
+  };
+  // fim da cena: volta para a arena com o rival deitado chorando e a luta decidida
+  S.admFinish = function (f) {
+    const B = f.battle;
+    const o = f.opp;
+    B.cine = null;
+    B.freeze = null;
+    B.cam.zoomTo(1, null);
+    B.fx.flash = 14;
+    B.projectiles.length = 0;
+    if (o.state === 'super') S.abortSuper(o);
+    o.sleeping = 0;
+    o.caged = 0;
+    o.airborne = false;
+    o.y = 0;
+    o.vy = 0;
+    o.vx = 0;
+    o.squash = 0;
+    o.hp = 0;
+    o.face = 'hurt';
+    o.setState('knockdown', true);
+    o.cryT = 300;
+    f.adm = null;
+    f.superActive = false;
+    f.superInvuln = false;
+    f.face = 'smug';
+    f.setState('idle', true);
+    B.message('ACESSO NEGADO', -1, 'big', 90);
+    B.stats.admKOs = (B.stats.admKOs || 0) + 1;
+    if (!B.training && B.rounds && B.rounds.phase === 'fight') {
+      // perde a luta inteira: o round decide a partida e não tem Fechamento
+      B.finisherDone = true;
+      B.rounds.wins[f.slot] = Math.max(B.rounds.wins[f.slot], 1);
+    }
+    if (B.rounds) B.rounds.onKO(o, f);
+  };
+  // lágrimas do rival deitado
+  S.cryTick = function (B, f) {
+    f.cryT--;
+    if (f.state !== 'knockdown' && f.state !== 'lose') {
+      f.cryT = 0;
+      return;
+    }
+    f.face = 'hurt';
+    if (B.time % 4 === 0) {
+      const hx = f.x - f.facing * 118, hy = f.y - 52;
+      for (const d of [-1, 1]) B.fx.add({ t: 'streak', x: hx + d * 8, y: hy, vx: d * U.rand(2, 5), vy: U.rand(-7, -3), life: 18, max: 18, color: '#7FD3FF', w: 4, g: 0.45 });
+    }
+    if (f.cryT % 70 === 0) B.fx.text(f.x - f.facing * 110, f.y - 150, 'BUÁÁÁ!', '#7FD3FF', 40, 50);
+  };
+
+  // linhas de velocidade em imagem pronta (duas variações alternadas = tremido de anime)
+  let admLines = null;
+  function admSpeedLines() {
+    if (admLines || typeof document === 'undefined') return admLines;
+    const W = FF.W, H = FF.H;
+    admLines = [0, 1].map((k) => {
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const g = c.getContext('2d');
+      const cx = W * 0.5, cy = H * 0.5;
+      let seed = 7 + k * 101;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      g.fillStyle = '#FFFFFF';
+      for (let i = 0; i < 150; i++) {
+        const a = rnd() * Math.PI * 2;
+        const w = 0.004 + rnd() * 0.012;
+        const r0 = 260 + rnd() * 260;
+        g.globalAlpha = 0.35 + rnd() * 0.5;
+        g.beginPath();
+        g.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+        g.lineTo(cx + Math.cos(a - w) * 1600, cy + Math.sin(a - w) * 1600);
+        g.lineTo(cx + Math.cos(a + w) * 1600, cy + Math.sin(a + w) * 1600);
+        g.closePath();
+        g.fill();
+      }
+      return c;
+    });
+    return admLines;
+  }
+  // a cena cobre a tela inteira (a batalha pode pular o desenho da arena)
+  S.cineCovers = (B) => !!(B.cine && B.cine.t >= 10);
+  S.drawCine = function (ctx, B) {
+    const c = B.cine;
+    if (!c) return;
+    const W = FF.W, H = FF.H, t = c.t;
+    const T = (str, x, y, o) => FF.text(ctx, str, x, y, o);
+    ctx.save();
+    // entrada: duas lâminas diagonais fecham a tela
+    const k = Math.min(1, t / 10);
+    const crying = c.cryAt > 0 && t >= c.cryAt;
+    const tc = crying ? t - c.cryAt : 0;
+    ctx.fillStyle = crying ? '#16285A' : '#B3121B';
+    ctx.beginPath();
+    ctx.moveTo(-200, 0);
+    ctx.lineTo(-200 + (W + 600) * k, 0);
+    ctx.lineTo(-600 + (W + 600) * k, H);
+    ctx.lineTo(-200, H);
+    ctx.closePath();
+    ctx.fill();
+    if (k >= 1) {
+      // fundo com degradê forte e linhas de velocidade tremendo
+      const bg = ctx.createRadialGradient(W / 2, H / 2, 80, W / 2, H / 2, W * 0.7);
+      bg.addColorStop(0, crying ? '#3C6FD8' : '#FF5A3C');
+      bg.addColorStop(1, crying ? '#0B1230' : '#5A060C');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, W, H);
+      const sl = admSpeedLines();
+      if (sl) {
+        ctx.globalAlpha = crying ? 0.25 : 0.4;
+        ctx.drawImage(sl[(t >> 1) & 1], 0, 0);
+        ctx.globalAlpha = 1;
+      }
+      const shake = !crying ? Math.sin(t * 1.7) * 4 : Math.sin(t * 2.3) * 7;
+      if (!crying) {
+        // close no Lucas entrando pela esquerda
+        const ix = Math.min(1, (t - 10) / 14);
+        const px = -300 + U.easeOutBack(Math.max(0, ix), 1.4) * 820;
+        FF.Anim.drawPortrait(ctx, c.f.id, px + shake, H / 2 + 40, 5.2, 1, 'smug');
+        T('[ ROOT ]  ACESSO DE ADM CONCEDIDO', W - 80, 200, { size: 34, font: FF.FONT_T, weight: '900', align: 'right', color: '#FFC531', lw: 8 });
+        // fala sendo digitada: quebra medida em pixels uma vez só (as palavras não pulam de linha
+        // enquanto aparecem) e fica toda à direita do close, sem passar por cima do rosto
+        const size = 62, maxW = 860;
+        if (!c.lines) {
+          ctx.save();
+          ctx.font = `${size}px ${FF.FONT_D}`;
+          c.lines = [];
+          let cur = '';
+          for (const w of c.line.split(' ')) {
+            const test = cur ? cur + ' ' + w : w;
+            if (cur && ctx.measureText(test).width > maxW) {
+              c.lines.push(cur);
+              cur = w;
+            } else cur = test;
+          }
+          if (cur) c.lines.push(cur);
+          ctx.restore();
+        }
+        let left = Math.max(0, Math.floor((t - 24) * S.ADM_TYPE));
+        const y0 = H / 2 - ((c.lines.length - 1) * 84) / 2 + 10;
+        c.lines.forEach((ln, i) => {
+          const part = ln.slice(0, Math.max(0, left));
+          left -= ln.length + 1;
+          if (part) T(part, W - 970, y0 + i * 84, { size, font: FF.FONT_D, align: 'left', color: '#FFFFFF', lw: 11 });
+        });
+      } else {
+        // close no rival chorando
+        const ix = Math.min(1, tc / 12);
+        const px = W + 300 - U.easeOutBack(ix, 1.4) * 820;
+        FF.Anim.drawPortrait(ctx, c.o.id, px + shake, H / 2 + 40, 5.2, -1, 'hurt');
+        // rios de lágrimas saindo dos olhos
+        ctx.strokeStyle = '#9FE3FF';
+        ctx.lineCap = 'round';
+        for (const ex of [-120, -16]) {
+          for (let j = 0; j < 3; j++) {
+            const ph = (t * 0.25 + j * 1.3) % 4;
+            ctx.globalAlpha = 0.85 - j * 0.2;
+            ctx.lineWidth = 20 - j * 5;
+            ctx.beginPath();
+            ctx.moveTo(px + ex + shake, H / 2 - 20);
+            ctx.quadraticCurveTo(px + ex - 40 - ph * 20, H / 2 + 120, px + ex - 30 - ph * 40, H + 40);
+            ctx.stroke();
+          }
+        }
+        ctx.globalAlpha = 1;
+        T('BUÁÁÁÁ!', 520 + Math.sin(t * 0.9) * 10, H / 2 - 80, { size: 150, font: FF.FONT_D, color: '#9FE3FF', lw: 14 });
+        T(`${c.o.def.name} FOI CHORAR NO CANTINHO`, 520, H / 2 + 80, { size: 44, font: FF.FONT_T, weight: '900', color: '#FFFFFF', lw: 9 });
+      }
+      // tarjas de cinema
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, 110);
+      ctx.fillRect(0, H - 110, W, 110);
+      // clarão no fim
+      if (crying && tc > S.ADM_CRY - 12) {
+        ctx.fillStyle = `rgba(255,255,255,${(tc - (S.ADM_CRY - 12)) / 12})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+    }
+    ctx.restore();
+  };
+
   // fromSetState: chamado de dentro do setState (que já troca o estado)
   S.abortSuper = function (f, fromSetState) {
     const o = f.opp;
@@ -1268,6 +1503,11 @@ FF.Specials = (function () {
       f.spinZ = 0;
     }
     if (f.uber || f.prop === 'phone' || f.prop === 'oreo') f.prop = null;
+    if (f.adm && f.battle.cine && f.battle.cine.f === f) {
+      f.battle.cine = null;
+      if (f.battle.freeze && f.battle.freeze.owner === f) f.battle.freeze = null;
+    }
+    f.adm = null;
     f.uber = null;
     f.glpi = null;
     f.smokeShot = null;

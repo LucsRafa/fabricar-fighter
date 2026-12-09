@@ -77,6 +77,7 @@ FF.Modes = (function () {
     marcus: 'Ficha de RH · Marcus. Vai de cadeira de escritório até a copa rolando. Recorde: 4,2 segundos.',
     tom: 'Ficha de RH · Tom. O chicote é metafórico. O prazo, infelizmente, não.',
     rodolfo: 'Ficha de RH · Rodolfo. Defende que tamboréu é reunião de alinhamento ao ar livre.',
+    lucas: 'Ficha de RH · Lucas (ADM). O DEV supremo. Tem senha de root de tudo, até da cafeteira. Ninguém sabe como ele entrou na lista de lutadores: ele só digitou três letras.',
     ed: 'Ficha de RH · Ed. Analista de TI. Abre chamado no GLPI com uma mão e come biscoito com a outra. O teclado dele tem mais farelo que tecla.',
   };
   function vaultItems() {
@@ -171,6 +172,7 @@ FF.Modes = (function () {
     marcus: 'O Marcus atropelou o bug com a cadeira e seguiu rolando até a copa. O corredor foi renomeado em sua homenagem: Via Expressa Marcus.',
     tom: 'O Tom cumpriu o prazo, desligou o bug e marcou uma retrospectiva para discutir por que o bug existia. A reunião ainda está acontecendo.',
     rodolfo: 'O Rodolfo sacou o bug para fora do servidor. A diretoria aprovou o tamboréu como reunião oficial de sexta-feira.',
+    lucas: 'O Lucas nem lutou contra o Bug de Produção: deu um sudo, revogou o acesso dele e foi almoçar. O bug está até hoje chorando no servidor.',
     ed: 'O Ed abriu um chamado contra o Bug de Produção e o robô GLPI resolveu no primeiro atendimento. O SLA nunca esteve tão bom. O pacote de biscoito acabou.',
   };
   function towerLadder(p1) {

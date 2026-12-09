@@ -29,6 +29,12 @@ FF.Scenes = (function () {
   };
 
   // boneco de vitrine (usa o mesmo desenhista dos lutadores)
+  // lutadores na seleção: os 8 de sempre + o secreto, depois do código (só nesta sessão)
+  function roster() {
+    const L = FF.Chars.list;
+    return FF.secretLucas ? L.concat(FF.Chars.secret || []) : L;
+  }
+  const gridCols = () => (roster().length > 8 ? 5 : 4);
   function mock(id, state, facing, alt) {
     return { id, state: state || 'idle', stateFrame: 0, frameCount: 0, facing: facing || 1, pump: 0, altColor: !!alt, face: 'normal', prop: null, airborne: false, blocking: false, walkPhase: 0, vy: 0, jumpDir: 0, superFrame: 0, superStow: 0, def: FF.Chars[id] };
   }
@@ -302,7 +308,7 @@ FF.Scenes = (function () {
   S.Select = function (mode) {
     this.mode = mode;
     this.t = 0;
-    const ids = FF.Chars.list;
+    const ids = roster();
     this.cur = [0, 1];
     this.lock = [false, false];
     this.phase = 0; // treino: 0 = escolhe lutador, 1 = escolhe alvo
@@ -312,13 +318,65 @@ FF.Scenes = (function () {
     this.side = [mock(ids[0], 'intro', 1), mock(ids[1], 'intro', -1)];
     this.slide = [1, 1];
     this.statsShown = [[0, 0, 0, 0], [0, 0, 0, 0]];
-    this.lift = ids.map(() => 0);
+    this.lift = new Array(12).fill(0);
+    this.code = []; // teclas recentes do código secreto: [tecla, quadro]
+    this.padBack = null; // "voltar" do controle esperando (◯ pode ser metade do ◯ + △)
+    this.revealT = 0;
+  };
+  // código secreto: L U C no teclado ou ◯ + △ (B + Y) no controle revela o Lucas (ADM)
+  S.Select.prototype.secretFilter = function (ev) {
+    let out = [];
+    let swallowU = false;
+    for (const e of ev) {
+      if (e.type === 'key' && e.src === 'kb' && /^Key[A-Z]$/.test(e.code)) {
+        const ch = e.code.slice(3);
+        this.code = this.code.filter((c) => this.t - c[1] < 60);
+        const prev = this.code.map((c) => c[0]).join('');
+        // o U do meio do código também é "confirmar": engole quando vem logo depois do L
+        if (ch === 'U' && prev.endsWith('L')) swallowU = true;
+        this.code.push([ch, this.t]);
+        if (this.code.map((c) => c[0]).join('').endsWith('LUC')) {
+          this.code.length = 0;
+          this.revealSecret();
+        }
+      }
+      if (e.type === 'secret') {
+        this.padBack = null;
+        this.revealSecret();
+        continue;
+      }
+      if (e.type === 'back' && e.src === 'pad') {
+        // segura (um só) por 7 quadros: o ◯ pode ser metade do ◯ + △
+        if (!this.padBack) this.padBack = { e, t: 7 };
+        continue;
+      }
+      out.push(e);
+    }
+    if (swallowU) out = out.filter((e) => !(e.type === 'ok' && e.code === 'KeyU'));
+    if (this.padBack && --this.padBack.t <= 0) {
+      out.push(this.padBack.e);
+      this.padBack = null;
+    }
+    return out;
+  };
+  S.Select.prototype.revealSecret = function () {
+    if (FF.secretLucas) return;
+    FF.secretLucas = true;
+    this.revealT = 110;
+    FF.Audio.sfx('superStart');
+    FF.Audio.speak('Acesso de administrador detectado', { pitch: 0.8, rate: 1.0 });
+    // o cursor de quem está escolhendo vai direto para o Lucas
+    const s = this.mode === 'vs' ? (this.lock[0] ? 1 : 0) : this.activeSlot();
+    if (!this.lock[s] && !this.roll && !this.go) {
+      this.cur[s] = roster().indexOf('lucas');
+      this.setSide(s);
+    }
   };
   S.Select.prototype.enter = function () {
     FF.Audio.playMusic('select');
   };
   S.Select.prototype.setSide = function (s) {
-    const ids = FF.Chars.list;
+    const ids = roster();
     const id = ids[this.cur[s]];
     const mirror = s === 1 && this.cur[0] === this.cur[1];
     if (this.side[s] && this.side[s].id === id && this.side[s].altColor === mirror) return;
@@ -332,7 +390,7 @@ FF.Scenes = (function () {
   };
   S.Select.prototype.cycleCostume = function (s, d) {
     if (this.lock[s]) return;
-    const id = FF.Chars.list[this.cur[s]];
+    const id = roster()[this.cur[s]];
     const opts = this.costumeOptions(id);
     if (opts.length < 2) return;
     let k = opts.findIndex((o) => o.id === (FF.Save.data.costume[id] || 'default'));
@@ -346,7 +404,7 @@ FF.Scenes = (function () {
     FF.Audio.sfx('ui');
   };
   S.Select.prototype.costumeName = function (s) {
-    const id = FF.Chars.list[this.cur[s]];
+    const id = roster()[this.cur[s]];
     const cur = FF.Save.data.costume[id] || 'default';
     const o = this.costumeOptions(id).find((o) => o.id === cur);
     return o ? o.name : 'Padrão';
@@ -357,7 +415,7 @@ FF.Scenes = (function () {
     return 0;
   };
   S.Select.prototype.move = function (s, d) {
-    const n = FF.Chars.list.length;
+    const n = roster().length;
     this.cur[s] = (this.cur[s] + d + n) % n;
     this.setSide(s);
     if (s === 0 && this.lock[1] === false && this.mode !== 'vs') this.setSide(1);
@@ -375,6 +433,8 @@ FF.Scenes = (function () {
       }
     }
     const click = FF.Input.consumeClick();
+    if (this.revealT > 0) this.revealT--;
+    ev = this.secretFilter(ev);
     if (this.go > 0) {
       if (--this.go === 0) this.start();
       return;
@@ -383,12 +443,13 @@ FF.Scenes = (function () {
     if (this.roll > 0) {
       this.roll--;
       if (this.roll % 5 === 0) {
-        this.cur[1] = (this.cur[1] + 1) % FF.Chars.list.length;
+        this.cur[1] = (this.cur[1] + 1) % roster().length;
         this.setSide(1);
         this.slide[1] = 0;
         FF.Audio.sfx('ui');
       }
       if (this.roll === 0) {
+        // a CPU não sorteia o secreto (ele é só de quem sabe o código)
         const others = FF.Chars.list.map((_, i) => i).filter((i) => i !== this.cur[0]);
         this.cur[1] = U.choice(others);
         this.setSide(1);
@@ -423,8 +484,8 @@ FF.Scenes = (function () {
       if (e.type === 'right') this.move(p, 1);
       if (e.type === 'up' || e.type === 'down') {
         // grade 4 × 2: cima/baixo pula uma linha
-        const n = FF.Chars.list.length;
-        const ni = this.cur[p] + (e.type === 'up' ? -4 : 4);
+        const n = roster().length;
+        const ni = this.cur[p] + (e.type === 'up' ? -gridCols() : gridCols());
         if (ni >= 0 && ni < n) this.move(p, ni - this.cur[p]);
       }
       if (e.type === 'ok' || (e.type === 'key' && p === 1 && ['Numpad4', 'Insert', 'NumpadEnter'].includes(e.code))) this.confirm(p);
@@ -457,7 +518,7 @@ FF.Scenes = (function () {
   S.Select.prototype.confirm = function (p) {
     if (this.lock[p]) return;
     this.lock[p] = true;
-    const id = FF.Chars.list[this.cur[p]];
+    const id = roster()[this.cur[p]];
     const m = this.side[p];
     m.state = 'win';
     m.stateFrame = 0;
@@ -469,12 +530,12 @@ FF.Scenes = (function () {
       this.lock[1] = true;
     }
     if (p === 0 && this.mode === 'training') {
-      this.cur[1] = (this.cur[0] + 1) % FF.Chars.list.length;
+      this.cur[1] = (this.cur[0] + 1) % roster().length;
       this.setSide(1);
     }
   };
   S.Select.prototype.start = function () {
-    const ids = FF.Chars.list;
+    const ids = roster();
     const p1 = ids[this.cur[0]], p2 = ids[this.cur[1]];
     if (this.mode === 'tower') {
       return S.go(new S.Tower({ p1, ladder: FF.Modes.towerLadder(p1), idx: 0, earned: 0, continues: 0 }));
@@ -557,9 +618,10 @@ FF.Scenes = (function () {
     });
     // nomes
     T(ctx, a.name, 120 - (1 - k) * 300, 150, { size: 96, align: 'left', color: a.look.nameColor, lw: 12 });
-    T(ctx, a.title, 124 - (1 - k) * 300, 225, { size: 26, font: FF.FONT_UI, weight: '700', align: 'left', color: '#F3F6FF', lw: 6 });
+    // subtítulo quebra em linhas para não passar da faixa do meio
+    wrap(ctx, a.title, 124 - (1 - k) * 300, 225, 660, 26, 'left', '#F3F6FF');
     T(ctx, b.name, W - 120 + (1 - k) * 300, 150, { size: 96, align: 'right', color: b.look.nameColor, lw: 12 });
-    T(ctx, b.title, W - 124 + (1 - k) * 300, 225, { size: 26, font: FF.FONT_UI, weight: '700', align: 'right', color: '#F3F6FF', lw: 6 });
+    wrap(ctx, b.title, W - 124 + (1 - k) * 300, 225, 660, 26, 'right', '#F3F6FF');
     // VS bate no centro
     if (t >= 18 || R) {
       const v = R ? 1 : U.clamp((t - 18) / 8, 0, 1);
@@ -606,7 +668,7 @@ FF.Scenes = (function () {
   // pedestais de pedra com fogo e placas de nome; tudo com identidade própria
   S.Select.prototype.render = function (ctx) {
     const t = this.t;
-    const ids = FF.Chars.list;
+    const ids = roster();
     const Th = FF.Theme, C = Th.C;
     Th.backdrop(ctx, t, 0.6, { arena: 'servidor', angle: 0.9, embers: 0.8 });
 
@@ -684,11 +746,13 @@ FF.Scenes = (function () {
     }
 
     // grade de retratos 4 × 2 em molduras de bronze
-    const cols = 4, tw = 150, th = 172, gap = 16;
+    // com o secreto revelado a grade vira 5 × 2, com retratos um pouco menores
+    const cols = gridCols(), big = cols === 4;
+    const tw = big ? 150 : 128, th = big ? 172 : 158, gap = big ? 16 : 12;
     const gx0 = W / 2 - (cols * tw + (cols - 1) * gap) / 2;
     const gy0 = 190;
     this.rects.length = 0;
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < Math.max(8, ids.length); i++) {
       const x = gx0 + (i % cols) * (tw + gap);
       const y = gy0 + Math.floor(i / cols) * (th + gap);
       const id = ids[i];
@@ -727,7 +791,7 @@ FF.Scenes = (function () {
       ctx.clip();
       // retrato apagado quando não está em foco, aceso quando escolhido
       ctx.globalAlpha = sel0 || sel1 ? 1 : 0.72;
-      FF.Anim.drawPortrait(ctx, id, x + tw / 2, yy + 84, 1.4, 1, sel0 || sel1 ? 'smug' : 'normal');
+      FF.Anim.drawPortrait(ctx, id, x + tw / 2, yy + th * 0.49, big ? 1.4 : 1.22, 1, sel0 || sel1 ? 'smug' : 'normal');
       ctx.globalAlpha = 1;
       const sh = ctx.createLinearGradient(0, yy + th - 48, 0, yy + th);
       sh.addColorStop(0, 'rgba(0,0,0,0)');
@@ -735,7 +799,7 @@ FF.Scenes = (function () {
       ctx.fillStyle = sh;
       ctx.fillRect(x, yy + th - 48, tw, 48);
       ctx.restore();
-      T(ctx, d.name, x + tw / 2, yy + th - 18, { size: d.name.length > 7 ? 17 : 20, font: FF.FONT_T, weight: '900', color: sel0 || sel1 ? C.bone : C.ash, lw: 4 });
+      T(ctx, d.name, x + tw / 2, yy + th - 18, { size: d.name.length > 9 ? 14 : d.name.length > 7 ? 17 : 20, font: FF.FONT_T, weight: '900', color: sel0 || sel1 ? C.bone : C.ash, lw: 4 });
       Th.frame(ctx, x, yy, tw, th, { lw: 4, corner: 10 });
       // moldura de seleção: brasa para o jogador 1, azul para o 2/CPU
       for (const [on, col, right] of [[sel0, 'p1', false], [sel1, 'p2', true]]) {
@@ -802,6 +866,18 @@ FF.Scenes = (function () {
     Th.plate(ctx, 24, 20, 200, 44, { label: 'ESC  VOLTAR', size: 17 });
     const modeLbl = { cpu: '1P  CONTRA  CPU', vs: '1P  CONTRA  2P', training: this.lock[0] ? 'TREINO · ALVO' : 'TREINO', tower: 'TORRE' }[this.mode] || '';
     Th.plate(ctx, W - 304, 20, 280, 44, { label: modeLbl, size: 17 });
+    // revelação do secreto: clarão vermelho e aviso de acesso
+    if (this.revealT > 0) {
+      const a = Math.min(1, this.revealT / 30);
+      ctx.fillStyle = `rgba(211,34,43,${0.35 * Math.max(0, (this.revealT - 80) / 30)})`;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = 'rgba(8,4,8,0.82)';
+      ctx.fillRect(0, 540, W, 150);
+      T(ctx, 'ACESSO DE ADM DETECTADO', W / 2, 600, { size: 64, font: FF.FONT_D, color: '#FF6A6F', lw: 10 });
+      T(ctx, 'LUCAS (ADM) liberado nesta sessão', W / 2, 660, { size: 26, font: FF.FONT_UI, weight: '800', color: '#FFFFFF', lw: 6 });
+      ctx.globalAlpha = 1;
+    }
     if (this.go > 0) {
       ctx.fillStyle = `rgba(255,190,120,${Math.max(0, (this.go - 60) / 20) * 0.5})`;
       ctx.fillRect(0, 0, W, H);
@@ -952,7 +1028,7 @@ FF.Scenes = (function () {
   };
   // treino: troca o lutador (p1) ou o alvo (p2) e recomeça na hora, mantendo as opções e a pausa aberta
   S.Fight.prototype.swapChar = function (slot, d) {
-    const ids = FF.Chars.list;
+    const ids = roster();
     const i = ids.indexOf(this.opts[slot]);
     const opts = Object.assign({}, this.opts, { [slot]: ids[(i + d + ids.length) % ids.length] });
     // paleta/skin escolhida no Visual, como na tela de seleção (espelho usa a cor alternativa)

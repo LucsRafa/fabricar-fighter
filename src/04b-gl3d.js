@@ -626,7 +626,7 @@ void main(){
     ell(P3(J.sb, -zA * 0.9), (uw / 2) * 1.1 * (isM ? pump : 1), (uw / 2) * 1.05 * (isM ? pump : 1), (uw / 2) * 1.05, sleeveUpperBack, { shine: 8 });
     // pescoço
     const headC = P3(J.head, 0);
-    const neckR = { andinho: 9, marcelao: 19, jailson: 8, thiago: 12, marcus: 12, tom: 10, rodolfo: 14, ed: 12 }[f.id] || 10;
+    const neckR = { andinho: 9, marcelao: 19, jailson: 8, thiago: 12, marcus: 12, tom: 10, rodolfo: 14, ed: 12, lucas: 11 }[f.id] || 10;
     capsule(neck3, [headC[0] + (neck3[0] - headC[0]) * 0.4, headC[1] + (neck3[1] - headC[1]) * 0.4, 0], neckR, c.skin, { shine: 16 });
     // acessórios do tronco
     if (f.id === 'andinho') {
@@ -634,7 +634,7 @@ void main(){
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0] - 10, neck3[1] - 6, -6), M.Rx(Math.PI / 2)), M.S(24, 24, 40)), c.shade, { shine: 6 });
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0] + 2, neck3[1] - 4, 0), M.Rx(Math.PI / 2 + 0.3)), M.S(16, 16, 16)), c.accent, { shine: 70 });
     }
-    if (f.id === 'jailson' || f.id === 'thiago' || f.id === 'rodolfo' || f.id === 'marcus') {
+    if (f.id === 'jailson' || f.id === 'thiago' || f.id === 'rodolfo' || f.id === 'marcus' || f.id === 'lucas') {
       // gola careca da camiseta
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0], neck3[1] - 2, 0), M.Rx(Math.PI / 2 + 0.2)), M.S(neckR + 5, neckR + 5, (neckR + 5) * 1.3)), c.shade, { shine: 6 });
     }
@@ -643,6 +643,15 @@ void main(){
       const bp = along(0.5, chestR * tDepth * 0.2);
       capsule([neck3[0] + 4, neck3[1] - 6, chestR * tDepth * 0.42], [bp[0] + chestR * 0.8, bp[1] + 14, chestR * tDepth * 0.52], 2.2, c.accent);
       put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.82, bp[1], chestR * tDepth * 0.55), M.S(5, 28, 22)), '#F3F6FF', { shine: 10 });
+    }
+    if (f.id === 'lucas') {
+      // correntinha prata com plaquinha no peito
+      const bp = along(0.6, chestR * tDepth * 0.2);
+      const cz = chestR * tDepth * 0.5;
+      const ch = c.chain || '#D7DBE3';
+      capsule([neck3[0] - 4, neck3[1] - 6, cz * 0.7], [bp[0] + chestR * 0.82, bp[1] + 4, cz], 1.6, ch, { shine: 90 });
+      capsule([neck3[0] + 8, neck3[1] - 4, cz * 0.7], [bp[0] + chestR * 0.82, bp[1] + 4, cz], 1.6, ch, { shine: 90 });
+      put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.86, bp[1] - 6, cz + 1), M.S(3, 12, 8)), ch, { shine: 90 });
     }
     if (f.id === 'tom' || f.id === 'ed') {
       // gola da camisa social + botões
@@ -785,6 +794,20 @@ void main(){
       hell([0.9, -0.32, 0], 0.1, 0.07, 0.36, c.hair, { shine: 4 });
       // sorriso aberto (dentes) por cima da barba
       if (face !== 'shout' && face !== 'hurt' && face !== 'yawn' && face !== 'shock') hell([0.9, -0.5, 0], 0.06, 0.06, 0.3, '#F7F7FB', { shine: 60 });
+    } else if (f.id === 'lucas') {
+      // cabelo baixinho nas laterais e nuca
+      hell([-0.3, 0.0, 0], 0.7, 0.6, 0.99, c.hair, { shine: 8 });
+      // boné virado pra trás: copa, faixa, aba apontando para a nuca e botão no topo
+      const cap = c.accent || '#1A1A20';
+      hell([-0.08, 0.5, 0], 0.98, 0.66, 1.02, cap, { shine: 14 });
+      hell([-0.08, 0.36, 0], 1.0, 0.1, 1.04, cap, { shine: 14 });
+      hbox([-1.22, 0.36, 0], 0.8, 0.08, 1.3, cap, { shine: 10 }, M.Rz(0.12));
+      hell([-0.06, 1.08, 0], 0.12, 0.07, 0.12, cap, { shine: 20 });
+      // barba rala e bigodinho
+      const stub = FF.Anim.mixHex(c.skin, c.hair, 0.38);
+      hell([0.3, -0.66, 0], 0.6, 0.3, 0.88, stub, { shine: 2 });
+      hell([0.9, -0.33, 0], 0.07, 0.04, 0.3, FF.Anim.mixHex(c.skin, c.hair, 0.55), { shine: 2 });
+      if (face !== 'shout' && face !== 'hurt' && face !== 'yawn' && face !== 'shock') hell([0.9, -0.5, 0], 0.05, 0.05, 0.26, '#F7F7FB', { shine: 60 });
     } else if (f.id === 'vitor') {
       // cabelo do Jailson (laterais e nuca baixinhos), com um pouco mais em cima
       hell([-0.42, -0.05, 0], 0.62, 0.55, 0.98, c.hair, { shine: 20 });

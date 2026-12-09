@@ -393,11 +393,14 @@ FF.Audio = (function () {
       u.pitch = o.pitch == null ? 1 : o.pitch;
       u.rate = o.rate == null ? 1.1 : o.rate;
       u.volume = Math.min(1, FF.Settings.data.sfx + 0.1);
+      if (o.onend) u.onend = u.onerror = o.onend;
       if (o.interrupt !== false) ss.cancel();
       ss.speak(u);
+      return u;
     } catch (e) {
       /* fala indisponível: legenda continua na tela */
     }
+    return null;
   };
   A.hush = function () {
     try {

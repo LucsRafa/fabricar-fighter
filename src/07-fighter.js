@@ -65,6 +65,8 @@ FF.Fighter = (function () {
     }
     resetRound(x, facing) {
       this.x = x;
+      // Lucas (ADM) começa todo round com o especial pronto
+      if (this.def.super === 'adm') this.meter = 100;
       this.y = 0;
       this.z = 0;
       this.vz = 0;
@@ -107,6 +109,8 @@ FF.Fighter = (function () {
       this.uber = null;
       this.glpi = null;
       this.spinZ = 0;
+      this.adm = null;
+      this.cryT = 0;
       this.bites = 0;
       this.smokeShot = null;
       this.squash = 0;
@@ -153,7 +157,7 @@ FF.Fighter = (function () {
       const allow = ALLOWED[this.state];
       if (!force && allow !== '*' && allow && !allow.includes(s)) return false;
       const prev = this.state;
-      if (prev === 'super' && s !== 'super' && (this.uber || this.smokeShot || this.glpi) && FF.Specials.abortSuper) FF.Specials.abortSuper(this, true);
+      if (prev === 'super' && s !== 'super' && (this.uber || this.smokeShot || this.glpi || this.adm) && FF.Specials.abortSuper) FF.Specials.abortSuper(this, true);
       // guarda a pose de onde está saindo para misturar com a nova (só visual)
       const dur = BLEND[s] == null ? 5 : BLEND[s];
       if (dur > 0 && FF.Anim && this.def) {

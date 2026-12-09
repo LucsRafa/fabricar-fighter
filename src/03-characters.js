@@ -407,8 +407,52 @@ FF.Chars = (function () {
   };
   ed.moves = Object.assign({}, scaleMoves(BASE, 1.06, 1.06, { light: 1, medium: 1, heavy: 2 }), { throw: Object.assign({}, THROW, { range: 155 }) });
 
+  // ---------------- LUCAS (ADM): personagem secreto ----------------
+  // só aparece na seleção depois do código (L U C no teclado, ◯ + △ / B + Y no controle)
+  const lucas = {
+    id: 'lucas',
+    name: 'LUCAS (ADM)',
+    title: 'O DEV supremo: tem acesso de administrador em tudo, inclusive na luta',
+    role: 'DEV supremo · ADM',
+    secret: true,
+    stats: { str: 88, spd: 90, def: 80, int: 100 },
+    hp: 100,
+    dims: { thigh: 76, shin: 74, torso: 114, upper: 60, fore: 56, head: 32, neck: 12, hipW: 30, chest: 92, waist: 70, limbW: [29, 25, 34, 29] },
+    width: 88, height: 346,
+    walkF: 7.2, walkB: 5.8, jumpV: -27.2, jumpX: 8.4, gravity: 1.38, jumpSquat: 3,
+    dashF: { frames: 15, speed: 25 }, dashB: { frames: 19, speed: 21, invuln: 7 },
+    buffer: 7, stunMax: 60,
+    colors: { main: '#D3222B', shade: '#951820', light: '#FF6A6F', pants: '#17171C', pantsShade: '#0C0C10', skin: '#B07A52', skinShade: '#8A5C3A', hair: '#17110E', accent: '#1A1A20', shoe: '#F3F6FF', shoeAccent: '#17171C', chain: '#D7DBE3' },
+    alt: { main: '#17171C', shade: '#0C0C10', light: '#5A5A66', pants: '#D3222B', pantsShade: '#951820' },
+    portraitTint: '#D3222B',
+    build: 'slim', sleeves: 'short', heavy: false,
+    look: { trail: '#FF6A6F', glow: 'rgba(211,34,43,0.13)', meter: ['#FF6A6F', '#FFC531'], intro: 'introA', win: 'winA', nameColor: '#FF6A6F' },
+    ai: { superMaxDist: 99999, superMinHp: 0, superMaxHp: 100 },
+    super: 'adm',
+    superName: 'Acesso de ADM',
+    superDesc: 'Abre a cena de anime, humilha o rival em rede nacional e ele deita no chão chorando: perde a luta na hora. Não tem como escapar.',
+    secondaryName: 'Sudo Debug (I+K)',
+    voice: { pitch: 1.05, rate: 1.12 },
+    lines: {
+      intro: 'Relaxa, eu sou o ADM.',
+      super: 'ACESSO DE ADM CONCEDIDO!',
+      ready: 'Sudo liberado.',
+      hit: 'Permissão negada!',
+      win: 'Chorou? Abre um chamado.',
+    },
+    specialList: [
+      { id: 'sudo', key: 'sp4', motion: [4, 1, 2, 3, 6], win: 26, btn: 'any', label: 'Meia-lua + ataque', name: 'Sudo Combo' },
+      { id: 'root', strong: true, key: 'sp2', motion: [6, 2, 3], win: 18, btn: 'p', label: 'Frente, baixo, diagonal + soco', name: 'Uppercut de Root' },
+      { id: 'push', proj: true, key: 'sp1', motion: [2, 3, 6], win: 18, btn: 'p', label: '¼ lua p/ frente + soco', name: 'Push na Main' },
+      { id: 'rollback', key: 'sp3', motion: [2, 1, 4], win: 18, btn: 'k', label: '¼ lua p/ trás + chute', name: 'Rollback Rasteiro' },
+    ],
+  };
+  lucas.moves = Object.assign({}, scaleMoves(BASE, 1.04, 1.04, { light: 0, medium: 1, heavy: 1 }), { throw: Object.assign({}, THROW, { range: 155 }) });
+  // golpes do Lucas usam a mecânica do Andinho, com nome próprio
+  const LUCAS_MAP = { sudo: 'stack', root: 'hotfix', push: 'deploy', rollback: 'refactor', secondary: 'secondary', counterStrike: 'counterStrike' };
+
   // multiplicadores de dano a partir dos atributos
-  [andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed].forEach((c) => {
+  [andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed, lucas].forEach((c) => {
     c.strMul = 0.75 + (c.stats.str / 100) * 0.45;
     c.defMul = 1.2 - (c.stats.def / 100) * 0.45;
   });
@@ -417,6 +461,13 @@ FF.Chars = (function () {
   const S = (s, l, m, h) => (s === 'l' ? l : s === 'm' ? m : h);
 
   function special(charId, id, s) {
+    if (charId === 'lucas') {
+      const m = LUCAS_MAP[id] ? special('andinho', LUCAS_MAP[id], s) : null;
+      if (!m) return null;
+      const it = lucas.specialList.find((x) => x.id === id);
+      m.name = it ? it.name : 'Sudo Debug';
+      return m;
+    }
     if (charId === 'jailson') {
       switch (id) {
         case 'bugreport':
@@ -720,5 +771,5 @@ FF.Chars = (function () {
     lines: { intro: 'Chamado recebido.', super: 'Chamado recebido.', ready: 'Chamado recebido.', hit: 'Erro 500!', win: 'Chamado resolvido.' },
   });
 
-  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed, vitor, glpi, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo', 'ed'] };
+  return { andinho, marcelao, jailson, thiago, marcus, tom, rodolfo, ed, lucas, vitor, glpi, special, LV, list: ['andinho', 'marcelao', 'jailson', 'thiago', 'marcus', 'tom', 'rodolfo', 'ed'], secret: ['lucas'] };
 })();
