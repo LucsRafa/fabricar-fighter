@@ -285,6 +285,25 @@ const run = (B, n, each) => {
   const need = 24 + line.length / FF.Specials.ADM_TYPE + FF.Specials.ADM_HOLD;
   check(firstCry >= need, `ADM: a frase fica na tela até dar para ler (${firstCry} quadros, mínimo ${Math.round(need)})`);
 }
+// ---- trajes temáticos e frase do Lucas conforme a roupa do rival ----
+{
+  const saved = Object.assign({}, FF.Save.data.costume);
+  const want = { marcus: ['outfit:marcus-noel', 'Papai Noel'], thiago: ['outfit:thiago-verdao', 'Mundial'], jailson: ['outfit:jailson-pijama', 'pijama'], andinho: ['skin:andinho-marujo', 'mexilhão'], marcelao: ['skin:marcelao-heroi', 'sereia'] };
+  for (const id in want) {
+    FF.Save.data.costume[id] = want[id][0];
+    const colors = FF.Modes.colorsFor(id);
+    const B = new FF.Battle({ mode: 'vs', p1: 'lucas', p2: id, colors2: colors, difficulty: 'normal', arena: 'fabrica', onFinish: () => {} });
+    for (let t = 0; t < 20; t++) B.update();
+    B.render(ctx);
+    const line = FF.Specials.admLine(B.f[1]);
+    check(!!colors && line.indexOf(want[id][1]) >= 0, `ADM: frase com o traje de ${id}: "${line}"`);
+  }
+  FF.Save.data.costume = { marcus: 'default' };
+  const plain = FF.Specials.admLine(new FF.Battle({ mode: 'vs', p1: 'lucas', p2: 'marcus', difficulty: 'normal', arena: 'fabrica', onFinish: () => {} }).f[1]);
+  check(plain.indexOf('compila') >= 0, 'ADM: sem traje, frase normal do Marcus');
+  check(['marcus', 'thiago', 'jailson'].every((id) => new FF.Scenes.Wardrobe().options(id).some((o) => o.id.indexOf('outfit:') === 0)), 'Visual: trajes aparecem para Marcus, Thiago e Jailson');
+  FF.Save.data.costume = saved;
+}
 // ---- Lucas (ADM) no treino: não trava a sessão ----
 {
   const B = new FF.Battle({ mode: 'training', p1: 'lucas', p2: 'ed', difficulty: 'normal', arena: 'fabrica', onFinish: () => {} });

@@ -1267,6 +1267,18 @@ FF.Specials = (function () {
     ed: 'Larga o biscoito e vai fechar teus chamados atrasados!',
     lucas: 'Eu sou o ADM original. Você é só um fork sem permissão!',
   };
+  // frase trocada quando o rival está com skin 3D ou traje temático
+  const ADM_ROAST_SKIN = {
+    'andinho-marujo': 'Ô mexilhão, volta pro barco! Teu código naufragou antes do deploy!',
+    'marcelao-heroi': 'Homem sereia aposentado? Volta pro aquário que aqui é produção!',
+    noel: 'Papai Noel? O único presente que você entrega é bug em produção!',
+    verdao: 'Camisa verde não ganha luta, Thiagão. E Mundial também não!',
+    pijama: 'Veio de pijama? Então volta pra cama que esse bug é meu!',
+  };
+  S.admLine = function (o) {
+    const c = o.colors || {};
+    return ADM_ROAST_SKIN[c.outfit] || ADM_ROAST_SKIN[c.model3d] || ADM_ROAST[o.id] || U.choice(ADM_GENERIC);
+  };
   const ADM_GENERIC = ['Teu código é tão ruim que o linter pediu demissão!', 'Commit direto na main e ainda culpa o estagiário?!', 'Seu PR tem 3 mil linhas e zero teste. Vergonha!'];
   S.admUpdate = function (f) {
     const B = f.battle;
@@ -1280,7 +1292,7 @@ FF.Specials = (function () {
       FF.Audio.sfx('whooshH');
     }
     if (t === 14) {
-      const line = ADM_ROAST[o.id] || U.choice(ADM_GENERIC);
+      const line = S.admLine(o);
       const c = (B.cine = { t: 0, f, o, line, lines: null, spoken: false, cryAt: 0 });
       c.typed = 24 + Math.ceil(line.length / S.ADM_TYPE);
       FF.Audio.sfx('superStart');
@@ -1419,7 +1431,7 @@ FF.Specials = (function () {
         // close no Lucas entrando pela esquerda
         const ix = Math.min(1, (t - 10) / 14);
         const px = -300 + U.easeOutBack(Math.max(0, ix), 1.4) * 820;
-        FF.Anim.drawPortrait(ctx, c.f.id, px + shake, H / 2 + 40, 5.2, 1, 'smug');
+        FF.Anim.drawPortrait(ctx, c.f.id, px + shake, H / 2 + 40, 5.2, 1, 'smug', c.f.colors);
         T('[ ROOT ]  ACESSO DE ADM CONCEDIDO', W - 80, 200, { size: 34, font: FF.FONT_T, weight: '900', align: 'right', color: '#FFC531', lw: 8 });
         // fala sendo digitada: quebra medida em pixels uma vez só (as palavras não pulam de linha
         // enquanto aparecem) e fica toda à direita do close, sem passar por cima do rosto
@@ -1450,7 +1462,7 @@ FF.Specials = (function () {
         // close no rival chorando
         const ix = Math.min(1, tc / 12);
         const px = W + 300 - U.easeOutBack(ix, 1.4) * 820;
-        FF.Anim.drawPortrait(ctx, c.o.id, px + shake, H / 2 + 40, 5.2, -1, 'hurt');
+        FF.Anim.drawPortrait(ctx, c.o.id, px + shake, H / 2 + 40, 5.2, -1, 'hurt', c.o.colors);
         // rios de lágrimas saindo dos olhos
         ctx.strokeStyle = '#9FE3FF';
         ctx.lineCap = 'round';

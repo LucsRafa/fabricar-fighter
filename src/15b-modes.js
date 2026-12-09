@@ -56,6 +56,12 @@ FF.Modes = (function () {
     { id: 'pal-festa', name: 'Festa da Firma', cost: 100, c: { main: '#E0218A', shade: '#99145D', light: '#FF8AC8', pants: '#3B1F5E', pantsShade: '#26133F', accent: '#FFE14D' } },
     { id: 'pal-black', name: 'Black Friday', cost: 120, c: { main: '#101010', shade: '#050505', light: '#FFD400', pants: '#101010', pantsShade: '#050505', accent: '#FFD400', shoeAccent: '#FFD400' } },
   ];
+  // trajes temáticos (liberados desde o início): cores + acessórios desenhados no 2D e no 3D
+  const OUTFITS = [
+    { id: 'marcus-noel', char: 'marcus', name: 'Traje · Papai Noel', c: { outfit: 'noel', main: '#C8102E', shade: '#8E0B20', light: '#FFFFFF', pants: '#C8102E', pantsShade: '#8E0B20', hair: '#F4F4F6', accent: '#F4F4F6', shoe: '#17171C', shoeAccent: '#E6B422' } },
+    { id: 'thiago-verdao', char: 'thiago', name: 'Traje · Camisa do Verdão', c: { outfit: 'verdao', main: '#0B6B3A', shade: '#064726', light: '#FFFFFF', pants: '#F3F6FF', pantsShade: '#C9CEDB', accent: '#FFFFFF', shoe: '#0B6B3A', shoeAccent: '#FFFFFF' } },
+    { id: 'jailson-pijama', char: 'jailson', name: 'Traje · Pijama', c: { outfit: 'pijama', main: '#8FB8F0', shade: '#5F86C4', light: '#FFFFFF', pants: '#8FB8F0', pantsShade: '#5F86C4', accent: '#FFE14D', shoe: '#F3F0E6', shoeAccent: '#8FB8F0' } },
+  ];
   const BOSS_COLORS = { main: '#1B0F2E', shade: '#0C0716', light: '#FF2E6B', pants: '#22113A', pantsShade: '#140A23', accent: '#FF2E6B', shoeAccent: '#4DF3E8' };
   // cores escolhidas no Visual para um personagem (null = padrão)
   function colorsFor(id) {
@@ -64,6 +70,10 @@ FF.Modes = (function () {
     if (k === 'alt') return Object.assign({}, CH()[id].alt);
     // skin 3D (liberada desde o início): o modelo .glb substitui o boneco no 3D
     if (k.indexOf('skin:') === 0) return FF.Skins && FF.Skins.DEFS[k.slice(5)] && !FF.Skins.DEFS[k.slice(5)].npc ? { model3d: k.slice(5) } : null;
+    if (k.indexOf('outfit:') === 0) {
+      const o = OUTFITS.find((o) => o.id === k.slice(7) && o.char === id);
+      return o ? Object.assign({}, o.c) : null;
+    }
     const p = PALETTES.find((p) => p.id === k);
     return p && Save.has(p.id) ? Object.assign({}, p.c) : null;
   }
@@ -626,7 +636,8 @@ FF.Modes = (function () {
   };
   S.Wardrobe.prototype.options = function (id) {
     const skins = id && FF.Skins ? FF.Skins.forChar(id).map((k) => ({ id: 'skin:' + k.id, name: 'Skin 3D · ' + k.name, skin: true })) : [];
-    return [{ id: 'default', name: 'Padrão' }, { id: 'alt', name: 'Alternativo' }].concat(skins, PALETTES.filter((p) => Save.has(p.id)));
+    const outfits = OUTFITS.filter((o) => o.char === id).map((o) => ({ id: 'outfit:' + o.id, name: o.name }));
+    return [{ id: 'default', name: 'Padrão' }, { id: 'alt', name: 'Alternativo' }].concat(skins, outfits, PALETTES.filter((p) => Save.has(p.id)));
   };
   S.Wardrobe.prototype.update = function (ev) {
     this.t++;
@@ -669,5 +680,5 @@ FF.Modes = (function () {
     hint(ctx, '←/→ personagem · ↑/↓ paleta · Enter ou Esc volta (salva sozinho)');
   };
 
-  return { PALETTES, CHAPTERS, colorsFor, towerLadder, BOSS_COLORS };
+  return { PALETTES, OUTFITS, CHAPTERS, colorsFor, towerLadder, BOSS_COLORS };
 })();

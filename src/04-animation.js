@@ -1457,6 +1457,95 @@ FF.Anim = (function () {
     }
     ctx.restore();
   }
+  // ---------------- trajes temáticos (2D) ----------------
+  // gorro: Papai Noel (vermelho, barra branca) ou touca de dormir do pijama (comprida, caída)
+  function drawOutfitHead(ctx, h, r, ang, c) {
+    const kind = c.outfit;
+    if (kind !== 'noel' && kind !== 'pijama') return;
+    const col = kind === 'noel' ? '#C8102E' : '#5F86C4';
+    const trim = kind === 'noel' ? '#F4F4F6' : '#FFFFFF';
+    ctx.save();
+    ctx.translate(h.x, h.y);
+    ctx.rotate((180 - ang) * D);
+    ctx.strokeStyle = OUT;
+    ctx.lineWidth = 4;
+    const tipX = kind === 'noel' ? -r * 1.55 : -r * 1.9, tipY = kind === 'noel' ? -r * 1.2 : -r * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.95, -r * 0.55);
+    ctx.quadraticCurveTo(-r * 0.3, -r * 2.0, tipX, tipY);
+    ctx.quadraticCurveTo(-r * 0.2, -r * 1.25, r * 0.8, -r * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.stroke();
+    if (kind === 'pijama') {
+      // listras da touca
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 3;
+      for (const k of [0.35, 0.6]) {
+        ctx.beginPath();
+        ctx.moveTo(-r * (0.9 + k), -r * (0.7 + k * 0.6));
+        ctx.lineTo(-r * (0.2 + k * 0.6), -r * (1.2 + k * 0.2));
+        ctx.stroke();
+      }
+      ctx.strokeStyle = OUT;
+      ctx.lineWidth = 4;
+    }
+    // barra e pompom
+    ctx.beginPath();
+    ctx.ellipse(-r * 0.08, -r * 0.6, r * 0.98, r * 0.2, -0.06, 0, Math.PI * 2);
+    ctx.fillStyle = trim;
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(tipX, tipY, r * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = kind === 'noel' ? trim : c.accent || '#FFE14D';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+  // tronco: cinto do Papai Noel, bolinhas do pijama, gola branca da camisa verde
+  function drawOutfitBody(ctx, J, dm, c) {
+    const at = (k, side) => {
+      const x = J.hip.x + (J.neck.x - J.hip.x) * k, y = J.hip.y + (J.neck.y - J.hip.y) * k;
+      return { x: x + side, y };
+    };
+    ctx.save();
+    if (c.outfit === 'noel') {
+      const a = at(0.12, 0), w = dm.waist * 0.55;
+      const ang = Math.atan2(J.neck.y - J.hip.y, J.neck.x - J.hip.x) + Math.PI / 2;
+      ctx.translate(a.x, a.y);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#17171C';
+      ctx.fillRect(-w, -9, w * 2, 18);
+      ctx.fillStyle = '#E6B422';
+      ctx.fillRect(-11, -12, 22, 24);
+      ctx.fillStyle = '#17171C';
+      ctx.fillRect(-5, -6, 10, 12);
+    } else if (c.outfit === 'pijama') {
+      ctx.fillStyle = '#FFFFFF';
+      for (const [k, sd] of [[0.3, -14], [0.5, 10], [0.7, -8], [0.42, 24], [0.62, 26], [0.22, 18]]) {
+        const p = at(k, sd);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (c.outfit === 'verdao') {
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(J.neck.x, J.neck.y + 4, 13, 0.2, Math.PI - 0.2);
+      ctx.stroke();
+      // listra branca no peito
+      const a = at(0.68, -dm.chest * 0.35), b = at(0.68, dm.chest * 0.35);
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // bolacha recheada (preta com creme): usada na mão do Ed e no projétil
   function drawCookie(ctx, x, y, rad, spin, bitten) {
     ctx.save();
@@ -1814,7 +1903,9 @@ FF.Anim = (function () {
     }
     // cabeça
     const headAng = J.ang.sp - (J.ang.head || 0) * 0.5;
+    if (c.outfit) drawOutfitBody(ctx, J, dm, c);
     (HEADS[f.id] || HEADS.andinho)(ctx, J.head, dm.head, headAng, c, f.face, f);
+    if (c.outfit) drawOutfitHead(ctx, J.head, dm.head, headAng, c);
     J.headAng = headAng;
     // perna da frente
     seg(ctx, J.hf, J.fk, tw, c.pants);
@@ -1976,9 +2067,9 @@ FF.Anim = (function () {
   }
 
   // retrato (cabeça) para HUD e seleção
-  function drawPortrait(ctx, id, x, y, scale, facing, face) {
+  function drawPortrait(ctx, id, x, y, scale, facing, face, colors) {
     if (FF.GL && FF.GL.ok && !FF.force2D) {
-      const img = FF.GL.portrait(id, false);
+      const img = FF.GL.portrait(id, false, colors);
       if (img) {
         ctx.save();
         ctx.translate(x, y);
@@ -1992,7 +2083,7 @@ FF.Anim = (function () {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale * (facing || 1), scale);
-    const c = def.colors;
+    const c = colors && colors.outfit ? Object.assign({}, def.colors, colors) : def.colors;
     if (id === 'marcelao') {
       ctx.fillStyle = c.skin;
       ctx.strokeStyle = OUT;
@@ -2020,6 +2111,7 @@ FF.Anim = (function () {
         ctx.restore();
       }
       (HEADS[id] || HEADS.andinho)(ctx, { x: 0, y: 0 }, def.dims.head, 180, c, face || 'normal', { frameCount: Math.floor(performance.now() / 16), fumada: 0, state: 'idle', def });
+      if (c.outfit) drawOutfitHead(ctx, { x: 0, y: 0 }, def.dims.head, 180, c);
     }
     ctx.restore();
   }

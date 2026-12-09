@@ -644,6 +644,27 @@ void main(){
       capsule([neck3[0] + 4, neck3[1] - 6, chestR * tDepth * 0.42], [bp[0] + chestR * 0.8, bp[1] + 14, chestR * tDepth * 0.52], 2.2, c.accent);
       put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.82, bp[1], chestR * tDepth * 0.55), M.S(5, 28, 22)), '#F3F6FF', { shine: 10 });
     }
+    if (c.outfit === 'noel') {
+      // cinto preto com fivela dourada e barra branca no fim do casaco
+      const wr = dm.waist / 2;
+      ell(along(0.1), wr * 1.06, 10, wr * tDepth * 1.08, '#17171C', { shine: 30 });
+      const bk = along(0.1, wr * 1.04);
+      put(meshes.box, M.mul(M.T(bk[0], bk[1], 0), M.S(6, 24, 30)), '#E6B422', { shine: 90 });
+      ell(along(0.0), wr * 1.1, 9, wr * tDepth * 1.12, '#F4F4F6', { shine: 4 });
+    }
+    if (c.outfit === 'pijama') {
+      // bolinhas brancas no pijama
+      for (const [k, zs] of [[0.28, -0.35], [0.5, 0.3], [0.72, -0.2], [0.4, 0.05], [0.62, -0.45], [0.2, 0.4]]) {
+        const rk = dm.waist / 2 + (chestR - dm.waist / 2) * k;
+        const b = along(k, rk * 0.9);
+        ell([b[0], b[1], b[2] + rk * tDepth * zs], 4.5, 4.5, 4.5, '#FFFFFF', { shine: 10 });
+      }
+    }
+    if (c.outfit === 'verdao') {
+      // gola e listra brancas da camisa verde
+      put(meshes.torus, M.mul(M.mul(M.T(neck3[0], neck3[1] - 2, 0), M.Rx(Math.PI / 2 + 0.2)), M.S(neckR + 6, neckR + 6, (neckR + 6) * 1.3)), '#FFFFFF', { shine: 6 });
+      ell(along(0.7), chestR * 1.01, 6, chestR * tDepth * 1.02, '#FFFFFF', { shine: 6 });
+    }
     if (f.id === 'lucas') {
       // correntinha prata com plaquinha no peito
       const bp = along(0.6, chestR * tDepth * 0.2);
@@ -814,6 +835,24 @@ void main(){
       hell([0.7, -0.84, 0], 0.22, 0.24, 0.26, c.hair, { shine: 10 });
       hell([-0.08, 0.5, 0], 0.9, 0.5, 0.97, c.hair, { shine: 18 });
       hell([0.38, 0.72, 0], 0.5, 0.26, 0.8, c.hair, { shine: 18 });
+    }
+
+    // trajes temáticos: gorro do Papai Noel e touca de dormir do pijama
+    if (c.outfit === 'noel' || c.outfit === 'pijama') {
+      const noel = c.outfit === 'noel';
+      const col = noel ? '#C8102E' : '#5F86C4';
+      hell([-0.06, 0.62, 0], 1.02, 0.2, 1.06, noel ? '#F4F4F6' : '#FFFFFF', { shine: 4 });
+      hell([-0.14, 0.86, 0], 0.9, 0.42, 0.92, col, { shine: 12 });
+      hell([-0.42, 1.2, 0], 0.62, 0.34, 0.64, col, { shine: 12 });
+      if (noel) {
+        hell([-0.82, 1.4, 0], 0.4, 0.24, 0.42, col, { shine: 12 });
+        hell([-1.2, 1.36, 0], 0.26, 0.26, 0.26, '#F4F4F6', { shine: 4 });
+      } else {
+        // touca comprida caindo pra trás
+        hell([-0.86, 1.12, 0], 0.42, 0.24, 0.44, col, { shine: 12 });
+        hell([-1.22, 0.82, 0], 0.3, 0.22, 0.32, col, { shine: 12 });
+        hell([-1.42, 0.5, 0], 0.24, 0.24, 0.24, c.accent || '#FFE14D', { shine: 20 });
+      }
     }
 
     // braço da frente (por cima do corpo)
@@ -1118,12 +1157,14 @@ void main(){
   };
 
   // ---------------- retratos (cabeça e ombros, em cache) ----------------
-  G.portrait = function (id, alt) {
+  // colors: só trajes temáticos mudam o retrato (um retrato guardado por traje)
+  G.portrait = function (id, alt, colors) {
     if (!G.ok) return null;
-    const key = id + (alt ? '-alt' : '');
+    const outfit = colors && colors.outfit ? colors : null;
+    const key = id + (alt ? '-alt' : '') + (outfit ? '-' + outfit.outfit : '');
     if (portraits[key]) return portraits[key];
     const def = FF.Chars[id];
-    const mockF = { id, state: 'idle', stateFrame: 0, frameCount: 40, facing: 1, pump: 0, altColor: !!alt, face: 'normal', prop: null, airborne: false, blocking: false, walkPhase: 0, vy: 0, jumpDir: 0, def };
+    const mockF = { id, state: 'idle', stateFrame: 0, frameCount: 40, facing: 1, pump: 0, altColor: !!alt, face: 'normal', prop: null, airborne: false, blocking: false, walkPhase: 0, vy: 0, jumpDir: 0, def, colors: outfit };
     const pose = Object.assign({}, FF.Anim.BASE[id].stance, { fa1: 10, fa2: 10, ba1: 6, ba2: 10, lean: 0, head: 0 });
     const yaw = 0.62;
     const actor = M.mul(M.Ry(-yaw), M.S(1, 1, 1));
