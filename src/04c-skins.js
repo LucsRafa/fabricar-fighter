@@ -243,8 +243,11 @@ FF.Skins = (function () {
     if (!cache[id]) load(id);
     return cache[id].state === 'ready' ? cache[id].data : null;
   }
-  function preload() {
-    for (const id in DEFS) get(id);
+  // no início só baixa as skins escolhidas no Visual; o robô do Ed vem quando a luta tem o Ed
+  function preload(ids) {
+    if (ids) return ids.forEach((id) => get(id));
+    const cos = (FF.Save && FF.Save.data && FF.Save.data.costume) || {};
+    for (const c in cos) if (String(cos[c]).indexOf('skin:') === 0) get(cos[c].slice(5));
   }
   const forChar = (charId) => Object.keys(DEFS).filter((k) => DEFS[k].char === charId && !DEFS[k].npc).map((k) => Object.assign({ id: k }, DEFS[k]));
 

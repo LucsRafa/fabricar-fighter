@@ -323,7 +323,33 @@ FF.Scenes = (function () {
     const mirror = s === 1 && this.cur[0] === this.cur[1];
     if (this.side[s] && this.side[s].id === id && this.side[s].altColor === mirror) return;
     this.side[s] = mock(id, 'intro', s === 0 ? 1 : -1, mirror);
+    this.side[s].colors = mirror ? null : FF.Modes.colorsFor(id);
     this.slide[s] = 1; // entra deslizando de fora da tela
+  };
+  // visual (paleta ou skin 3D) do lutador sob o cursor: mesmo save da tela Visual
+  S.Select.prototype.costumeOptions = function (id) {
+    return S.Wardrobe.prototype.options(id);
+  };
+  S.Select.prototype.cycleCostume = function (s, d) {
+    if (this.lock[s]) return;
+    const id = FF.Chars.list[this.cur[s]];
+    const opts = this.costumeOptions(id);
+    if (opts.length < 2) return;
+    let k = opts.findIndex((o) => o.id === (FF.Save.data.costume[id] || 'default'));
+    k = (Math.max(0, k) + d + opts.length) % opts.length;
+    FF.Save.data.costume[id] = opts[k].id;
+    FF.Save.save();
+    for (let i = 0; i < 2; i++) {
+      const m = this.side[i];
+      if (m && m.id === id) m.colors = m.altColor ? null : FF.Modes.colorsFor(id);
+    }
+    FF.Audio.sfx('ui');
+  };
+  S.Select.prototype.costumeName = function (s) {
+    const id = FF.Chars.list[this.cur[s]];
+    const cur = FF.Save.data.costume[id] || 'default';
+    const o = this.costumeOptions(id).find((o) => o.id === cur);
+    return o ? o.name : 'Padrão';
   };
   // quem está escolhendo agora com o cursor do jogador 1
   S.Select.prototype.activeSlot = function () {
@@ -390,6 +416,9 @@ FF.Scenes = (function () {
         continue;
       }
       if (this.lock[p]) continue;
+      if (e.type === 'key' && (e.code === 'KeyQ' || e.code === 'KeyE')) this.cycleCostume(this.mode === 'vs' ? 0 : p, e.code === 'KeyQ' ? -1 : 1);
+      if (e.type === 'key' && this.mode === 'vs' && (e.code === 'NumpadSubtract' || e.code === 'NumpadAdd')) this.cycleCostume(1, e.code === 'NumpadSubtract' ? -1 : 1);
+      if (e.type === 'grabBtn' || e.type === 'select') this.cycleCostume(p, 1);
       if (e.type === 'left') this.move(p, -1);
       if (e.type === 'right') this.move(p, 1);
       if (e.type === 'up' || e.type === 'down') {
@@ -400,8 +429,12 @@ FF.Scenes = (function () {
       }
       if (e.type === 'ok' || (e.type === 'key' && p === 1 && ['Numpad4', 'Insert', 'NumpadEnter'].includes(e.code))) this.confirm(p);
     }
-    // mouse: passar por cima escolhe, clicar confirma
+    // mouse: setas do visual sob o pedestal
     const m = FF.Input.mouse;
+    if (click && this.visRects) {
+      for (const r of this.visRects) if (FF.UI.inside(m.x, m.y, r.x, r.y, r.w, r.h)) this.cycleCostume(r.s, r.d);
+    }
+    // mouse: passar por cima escolhe, clicar confirma
     for (const r of this.rects) {
       if (FF.UI.inside(m.x, m.y, r.x, r.y, r.w, r.h)) {
         const s = this.mode === 'vs' ? (this.lock[0] ? 1 : 0) : this.activeSlot();
@@ -634,6 +667,20 @@ FF.Scenes = (function () {
       Th.plate(ctx, x0 - 230, 912, 460, 72, { focus: this.lock[s] ? 1 : 0.15, t, label: lbl, size: 38 });
       const tag = s === 0 ? 'JOGADOR 1' : this.mode === 'vs' ? 'JOGADOR 2' : this.mode === 'training' ? 'ALVO' : 'CPU';
       T(ctx, tag, x0, 1010, { size: 20, font: FF.FONT_T, weight: '900', color: s === 0 ? C.flame : C.p2, lw: 5 });
+    }
+    // visual escolhido (paleta ou skin 3D): ◀ ▶ com Q/E, Num −/+ (2P), □/X ou Select no controle
+    this.visRects = [];
+    for (let s = 0; s < 2; s++) {
+      const canPick = s === 0 || this.mode === 'vs' || (this.mode === 'training' && this.lock[0]);
+      if (!canPick || (s === 1 && hideRight)) continue;
+      const x0 = s === 0 ? 380 : W - 380;
+      const keys = s === 0 ? 'Q / E' : this.mode === 'vs' ? 'NUM − / +' : 'Q / E';
+      const lockd = this.lock[s];
+      T(ctx, `${lockd ? '' : '◀  '}Visual: ${this.costumeName(s)}${lockd ? '' : '  ▶'}`, x0, 1046, { size: 21, font: FF.FONT_UI, weight: '800', color: lockd ? C.ash : '#FFC531', lw: 5 });
+      if (!lockd) {
+        T(ctx, keys, x0, 1072, { size: 14, font: FF.FONT_UI, weight: '700', color: C.ash, lw: 3 });
+        this.visRects.push({ x: x0 - 240, y: 1022, w: 80, h: 48, s, d: -1 }, { x: x0 + 160, y: 1022, w: 80, h: 48, s, d: 1 });
+      }
     }
 
     // grade de retratos 4 × 2 em molduras de bronze
@@ -1221,7 +1268,7 @@ FF.Scenes = (function () {
       { key: 'sfx', label: `Efeitos sonoros: ${pct(s.sfx)}` },
       { key: 'voice', label: `Falas e locutor: ${s.voice ? 'Ligado' : 'Desligado'}` },
       { key: 'shake', label: `Tremor de câmera: ${s.shake ? 'Ligado' : 'Desligado'}` },
-      { key: 'graphics', label: `Gráficos: ${{ '3d': '3D (automático)', '3dmax': '3D (máximo)', '2d': '2D clássico' }[s.graphics] || '3D (automático)'}` },
+      { key: 'graphics', label: `Gráficos: ${{ '3d': '3D (automático)', '3dmax': '3D (máximo)', '3dlite': '3D leve (PC fraco)', '2d': '2D clássico' }[s.graphics] || '3D (automático)'}` },
       { key: 'difficulty', label: `Dificuldade da CPU: ${{ easy: 'Fácil', normal: 'Normal', hard: 'Difícil' }[s.difficulty]}` },
       { key: 'back', label: 'Voltar' },
     ];
@@ -1231,9 +1278,10 @@ FF.Scenes = (function () {
     if (key === 'music' || key === 'sfx') s[key] = U.clamp(Math.round((s[key] + d * 0.1) * 10) / 10, 0, 1);
     if (key === 'voice' || key === 'shake') s[key] = !s[key];
     if (key === 'graphics') {
-      const o = ['3d', '3dmax', '2d'];
-      s.graphics = o[(Math.max(0, o.indexOf(s.graphics)) + (d || 1) + 3) % 3];
+      const o = ['3d', '3dmax', '3dlite', '2d'];
+      s.graphics = o[(Math.max(0, o.indexOf(s.graphics)) + (d || 1) + o.length) % o.length];
       FF.force2D = s.graphics === '2d';
+      FF.lite = s.graphics === '3dlite';
       if (s.graphics === '3dmax') FF.GL.res = 1;
       if (!FF.force2D && !FF.GL.ok) FF.notify('WebGL indisponível neste navegador: o 3D não pode ser ligado.', 6000);
     }

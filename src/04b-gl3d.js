@@ -6,7 +6,8 @@
 // brilho especular e luz de contorno dão o visual de jogo de luta 3D.
 // ============================================================
 FF.GL = (function () {
-  const G = { ok: false, yaw: 0.38, res: 1 };
+  // why: motivo de não estar em 3D (para o aviso e Configurações); renderer: placa de vídeo
+  const G = { ok: false, yaw: 0.38, res: 1, why: '', renderer: '' };
   let batch = null;
   let canvas = null, gl = null, prog = null, L = {};
   const meshes = {};
@@ -59,11 +60,12 @@ FF.GL = (function () {
 attribute vec3 aPos; attribute vec3 aNor; attribute vec3 aCol; attribute float aBone;
 uniform mat4 uM; uniform mat4 uP; uniform mat3 uN;
 // skins 3D: cada vértice segue um osso (14 no máximo)
-uniform float uSkin; uniform mat4 uB[14]; uniform mat3 uBN[14];
+// (a normal usa a própria matriz do osso: metade dos uniforms, cabe em placas fracas)
+uniform float uSkin; uniform mat4 uB[14];
 varying vec3 vN; varying vec3 vC;
 void main(){
   vec4 p = vec4(aPos, 1.0); vec3 n = aNor;
-  if (uSkin > 0.5) { int b = int(aBone + 0.5); p = uB[b] * p; n = uBN[b] * n; }
+  if (uSkin > 0.5) { int b = int(aBone + 0.5); p = uB[b] * p; n = (uB[b] * vec4(n, 0.0)).xyz; }
   vC = aCol;
   vN = normalize(uN * n); gl_Position = uP * (uM * p);
 }`;
@@ -279,14 +281,33 @@ void main(){
         canvas.addEventListener('webglcontextlost', (ev) => {
           ev.preventDefault();
           G.ok = false;
+          G.why = 'contexto';
           FF.force2D = true;
           if (FF.notify) FF.notify('A placa de vídeo reiniciou o 3D: trocado para 2D nesta sessão.', 6000);
         });
       }
       canvas.width = 256;
       canvas.height = 256;
-      gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true, antialias: true, depth: true });
-      if (!gl) return false;
+      // tenta com antialias; se a placa recusar, sem antialias; por fim o nome antigo do WebGL
+      const base = { alpha: true, premultipliedAlpha: false, preserveDrawingBuffer: true, depth: true };
+      for (const [kind, aa] of [['webgl', true], ['webgl', false], ['experimental-webgl', false]]) {
+        try {
+          gl = canvas.getContext(kind, Object.assign({ antialias: aa }, base));
+        } catch (e) {
+          gl = null;
+        }
+        if (gl) break;
+      }
+      if (!gl) {
+        G.why = 'sem-webgl';
+        return false;
+      }
+      try {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        G.renderer = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+      } catch (e) {
+        G.renderer = '';
+      }
       prog = gl.createProgram();
       gl.attachShader(prog, shader(gl.VERTEX_SHADER, VS));
       gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, FS));
@@ -299,7 +320,7 @@ void main(){
       L.aNor = gl.getAttribLocation(prog, 'aNor');
       L.aCol = gl.getAttribLocation(prog, 'aCol');
       L.aBone = gl.getAttribLocation(prog, 'aBone');
-      ['uSkin', 'uB', 'uBN'].forEach((n) => (L[n] = gl.getUniformLocation(prog, n)));
+      ['uSkin', 'uB'].forEach((n) => (L[n] = gl.getUniformLocation(prog, n)));
       plainAttribs();
       meshes.sphere = sphere(12, 18);
       meshes.half = sphere(8, 18, Math.PI / 2);
@@ -318,6 +339,7 @@ void main(){
     } catch (e) {
       console.warn('3D indisponível, usando 2D', e && e.message);
       G.ok = false;
+      G.why = 'shader';
     }
     return G.ok;
   };
@@ -393,13 +415,10 @@ void main(){
     side('F', J.sf, J.fe, J.fh, J.hf, J.fk, J.ff, J.ang.ff);
     side('B', J.sb, J.be, J.bh, J.hb, J.bk, J.bf, J.ang.bf);
     const nb = FF.Skins.BONES.length;
-    const bones = new Float32Array(16 * nb), bonesN = new Float32Array(9 * nb);
-    FF.Skins.BONES.forEach((b, i) => {
-      bones.set(mats[b], i * 16);
-      bonesN.set(M.nrm(mats[b]), i * 9);
-    });
+    const bones = new Float32Array(16 * nb);
+    FF.Skins.BONES.forEach((b, i) => bones.set(mats[b], i * 16));
     const mesh = skinMesh(sk);
-    const item = { mesh, m: M.mul(A, M.id()), col: [1, 1, 1], a: 1, shine: 14, emit: 0, bones, bonesN, rim: sk.rim || null };
+    const item = { mesh, m: M.mul(A, M.id()), col: [1, 1, 1], a: 1, shine: 14, emit: 0, bones, rim: sk.rim || null };
     return { item, chest: [(hip3[0] + neck3[0]) / 2, (hip3[1] + neck3[1]) / 2, 0] };
   }
 
@@ -831,7 +850,6 @@ void main(){
       if (it.bones) {
         gl.uniform1f(L.uSkin, 1);
         gl.uniformMatrix4fv(L.uB, false, it.bones);
-        gl.uniformMatrix3fv(L.uBN, false, it.bonesN);
       }
       gl.uniformMatrix4fv(L.uM, false, it.m);
       gl.uniformMatrix3fv(L.uN, false, M.nrm(it.m));

@@ -134,7 +134,7 @@ FF.Modes = (function () {
   };
   S.ArenaSelect.prototype.render = function (ctx) {
     const rnd = this.sel === this.list.length;
-    if (!rnd && FF.GL.ok && !FF.force2D) {
+    if (!rnd && FF.GL.ok && !FF.force2D && !FF.lite) {
       const st = this.preview;
       st.reset(this.t * 0.004);
       const cam = { x: FF.STAGE_W / 2, zoom: 0.62, sx: 0, sy: 60 };

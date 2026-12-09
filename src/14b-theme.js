@@ -69,7 +69,7 @@ FF.Theme = (function () {
       ctx.fillStyle = '#120D11';
       ctx.fillRect(0, 0, W, H);
       drawn = true;
-    } else if (FF.GL && FF.GL.ok && !FF.force2D && FF.Arena) {
+    } else if (FF.GL && FF.GL.ok && !FF.force2D && !FF.lite && FF.Arena) {
       const id = opt.arena || 'fabrica';
       if (!bgState || bgState.id !== id) bgState = new FF.Arena.State(id);
       // a arena gira devagar: redesenhar a cada 3 quadros numa imagem guardada basta
@@ -94,6 +94,7 @@ FF.Theme = (function () {
             // 3D falhou: fica no 2D em vez de deixar a tela pela metade a cada quadro
             console.warn('fundo 3D falhou, trocando para 2D', err);
             FF.force2D = true;
+            FF.GL.why = 'arena';
           }
         }
         if (bgKey === key) {

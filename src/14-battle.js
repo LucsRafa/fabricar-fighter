@@ -56,6 +56,8 @@ FF.Battle = (function () {
         new FF.Fighter(opts.p1, 0, this, false, { colors: opts.colors1 || null, hpMul: this.rules.p1HpMul }),
         new FF.Fighter(opts.p2, 1, this, mirror, { colors: opts.colors2 || null, boss: opts.boss || null, hpMul: this.rules.p2HpMul }),
       ];
+      // o robô do especial do Ed só é baixado quando o Ed está na luta
+      if (FF.Skins && (opts.p1 === 'ed' || opts.p2 === 'ed')) FF.Skins.preload(['glpi-robo']);
       this.inputs = [new FF.Input.PlayerInput(0), new FF.Input.PlayerInput(1)];
       this.f[0].input = this.inputs[0];
       this.f[1].input = this.inputs[1];
@@ -215,8 +217,9 @@ FF.Battle = (function () {
       if (!this.use3D()) return { k: 1, oy: 0 };
       return FF.Arena.depth(f.z || 0);
     }
+    // arena 3D (no "3D leve" a arena é a 2D e só os bonecos são 3D)
     use3D() {
-      return FF.GL.ok && !FF.force2D;
+      return FF.GL.ok && !FF.force2D && !FF.lite;
     }
     worldToScreen(x, y) {
       const z = this.cam.zoom;

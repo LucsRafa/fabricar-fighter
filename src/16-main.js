@@ -31,7 +31,7 @@
 
   FF.Settings.load();
   FF.Save.load();
-  if (FF.Skins) FF.Skins.preload(); // skins 3D carregam em segundo plano
+  if (FF.Skins) FF.Skins.preload(); // só as skins escolhidas no Visual; as outras carregam quando entram na luta
   FF.Input.attach(canvas);
 
   let last = performance.now();
@@ -120,16 +120,34 @@
       FF.perf = { fps, work, q, res: FF.GL.res };
       const warm = now - bootAt > 3000; // ignora os engasgos do carregamento
       // só é "lento" se o FPS caiu E o desenho está pesado de verdade
-      const heavy = fps < 48 && work > 11;
+      // (ou FPS muito baixo numa luta: a placa de vídeo fraca não aparece no tempo do JS)
+      const inFight = FF.Scenes.current() instanceof FF.Scenes.Fight;
+      const gpuBound = fps < 20 && inFight;
+      const heavy = (fps < 48 && work > 11) || gpuBound;
       if (!warm || isMax()) {
         slow = verySlow = good = 0;
       } else {
-        // máquina sem fôlego nenhum para o 3D: volta sozinho para o 2D (só nesta sessão)
-        if (!FF.force2D && !FF.slowGuardOff && FF.GL.ok && FF.GL.res <= 0.75 && fps < 30 && work > 22 && FF.Scenes.current() instanceof FF.Scenes.Fight) {
+        // máquina sem fôlego para o 3D (só nesta sessão): primeiro tira a arena 3D e
+        // mantém os bonecos 3D ("3D leve"); só se nem assim der, volta para o 2D
+        if (!FF.force2D && !FF.slowGuardOff && FF.GL.ok && FF.GL.res <= 0.55 && fps < 30 && (work > 18 || gpuBound) && inFight) {
           if (++verySlow >= 4) {
-            FF.force2D = true;
             verySlow = 0;
-            FF.notify('3D pesado demais neste PC: trocado para 2D. Em Configurações dá para usar "3D (máximo)".', 8000);
+            if (!FF.lite && !FF.liteTried) {
+              FF.lite = true;
+              FF.liteTried = true;
+              FF.liteFrom = fps; // para desfazer se a arena 2D não ajudar nesta máquina
+              FF.GL.why = 'leve';
+              FF.notify('PC sem fôlego para a arena 3D: trocado para "3D leve" (arena 2D, bonecos 3D).', 8000);
+            } else if (FF.liteFrom && fps < FF.liteFrom) {
+              // aqui a arena 2D saiu mais cara que a 3D: volta para a arena 3D (não tenta o leve de novo)
+              FF.lite = false;
+              FF.liteFrom = 0;
+              FF.GL.why = 'lento';
+            } else if (fps < 20) {
+              FF.force2D = true;
+              FF.GL.why = 'lento';
+              FF.notify('3D pesado demais neste PC: trocado para 2D. Em Configurações dá para usar "3D (máximo)".', 8000);
+            }
           }
         } else verySlow = 0;
         if (heavy) {
@@ -140,8 +158,8 @@
             perfCap = Math.max(1, q - 0.25);
             setQuality(perfCap);
             slow = 0;
-          } else if (FF.GL.ok && !FF.force2D && FF.GL.res > 0.7 && slow >= 3) {
-            FF.GL.res = Math.max(0.7, FF.GL.res - 0.15);
+          } else if (FF.GL.ok && !FF.force2D && FF.GL.res > 0.5 && slow >= 3) {
+            FF.GL.res = Math.max(0.5, FF.GL.res - 0.15);
             slow = 0;
           } else if (q > 0.55 && slow >= 3) {
             perfCap = Math.max(0.5, q - 0.1);
@@ -169,6 +187,7 @@
         }
       }
     }
+    if (showFps) FF.text(ctx, `${FF.force2D ? '2D' : FF.lite ? '3D leve' : '3D'}${FF.GL.why ? ' (' + FF.GL.why + ')' : ''}  ·  ${FF.GL.renderer.slice(0, 60)}`, 60, FF.H - 76, { size: 14, font: FF.FONT_UI, color: '#7CFF8A', lw: 4, align: 'left' });
     if (showFps) FF.text(ctx, `tela ${(q * 100).toFixed(0)}%  ·  bonecos ${(FF.GL.res * 100).toFixed(0)}%`, 60, FF.H - 50, { size: 16, font: FF.FONT_UI, color: '#7CFF8A', lw: 4, align: 'left' });
     if (showFps) FF.text(ctx, `${fps.toFixed(0)} FPS`, 60, FF.H - 24, { size: 18, font: FF.FONT_UI, color: '#7CFF8A', lw: 4, align: 'left' });
     requestAnimationFrame(frame);
@@ -186,8 +205,10 @@
   fontsReady.then(() => {
     FF.GL.init();
     FF.force2D = FF.Settings.data.graphics === '2d';
+    FF.lite = FF.Settings.data.graphics === '3dlite';
     if (!FF.force2D && !FF.GL.ok) {
-      FF.notify('Seu navegador não liberou o WebGL: usando 2D. Ative a aceleração gráfica nas configurações do navegador.', 9000);
+      if (FF.GL.why === 'shader') FF.notify('A placa de vídeo recusou o 3D do jogo: usando 2D. Atualize o driver ou o navegador.', 9000);
+      else FF.notify('Seu navegador não liberou o WebGL: usando 2D. Ative a aceleração gráfica nas configurações do navegador.', 9000);
     }
     FF.Stage.build();
     FF.Scenes.go(new FF.Scenes.Title());
