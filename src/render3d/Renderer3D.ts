@@ -215,7 +215,7 @@ class Renderer3D {
     this.fight = new Batches(s, this.geoms, L_FIGHT, 'fighter', { cast: true, receive: false });
     this.ghosts = new Batches(s, this.geoms, L_FLOOR, 'fighter', { cast: false, receive: false });
     this.skins = new SkinPool(s, L_FIGHT);
-    this.models = new AnimatedFighters(s, L_FIGHT);
+    this.models = new AnimatedFighters(s, L_FIGHT, this.fight.rim);
     this.models.carregar();
     this.fx3d = new Fx3D(L_FX);
     s.add(this.fx3d.mesh);

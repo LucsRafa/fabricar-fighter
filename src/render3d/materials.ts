@@ -211,14 +211,25 @@ export function standard(transparent: boolean): THREE.MeshPhysicalMaterial {
   });
 }
 
-// corpos animados (.glb): materiais do glTF, sem instâncias nem rim. Só o relevo (preso à pose de repouso,
-// em unidades do jogo pela escala `esc`) e a variação de rugosidade; o verniz pediria MeshPhysicalMaterial.
+// corpos animados (.glb): materiais do glTF, sem instâncias. Recebem o mesmo rim das primitivas (sempre,
+// também sem o realismo: é o que separa roupa escura do fundo escuro) e, com o realismo, o relevo (preso
+// à pose de repouso, em unidades do jogo pela escala `esc`) e a variação de rugosidade.
 export interface RelevoUniforms {
   uRelevo: { value: number };
   uRelFreq: { value: number };
 }
-export function patchModelo(mat: THREE.MeshStandardMaterial, u: RelevoUniforms, esc: number): void {
+// rim dos corpos animados: a malha é DoubleSide e a view do jogo é espelhada, então a normal pode vir
+// invertida; o abs() evita que o corpo inteiro acenda
+const RIM_MODELO = RIM_FRAG.replace('max( dot( normal, Vd ), 0.0 )', 'abs( dot( normal, Vd ) )');
+
+export function patchModelo(mat: THREE.MeshStandardMaterial, u: RelevoUniforms, esc: number, rim?: RimUniforms): void {
   mat.onBeforeCompile = (sh) => {
+    if (rim) {
+      sh.uniforms.uRimW = rim.uRimW;
+      sh.uniforms.uRimC = rim.uRimC;
+      sh.uniforms.uRimK = rim.uRimK;
+      sh.fragmentShader = 'uniform vec3 uRimW;\nuniform vec3 uRimC;\nuniform float uRimK;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', RIM_MODELO + '\n#include <opaque_fragment>');
+    }
     if (!SHADER.real) return;
     sh.uniforms.uRelevo = u.uRelevo;
     sh.uniforms.uRelFreq = u.uRelFreq;
@@ -241,5 +252,5 @@ export function patchModelo(mat: THREE.MeshStandardMaterial, u: RelevoUniforms, 
         )
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELEVO);
   };
-  mat.customProgramCacheKey = () => (SHADER.real ? 'ff-modelo' : 'ff-modelo-seguro');
+  mat.customProgramCacheKey = () => (SHADER.real ? 'ff-modelo' : 'ff-modelo-seguro') + (rim ? '-rim' : '');
 }

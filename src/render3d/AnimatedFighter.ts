@@ -3,7 +3,7 @@
 // (anim/tabela.ts) e as transições são feitas aqui, por quadros da lógica (param junto com a pausa).
 // Se o .glb não existir ou falhar, `draw` devolve false e o Renderer3D usa o boneco de primitivas.
 import * as THREE from 'three';
-import { patchModelo, REAL, type RelevoUniforms } from './materials';
+import { patchModelo, REAL, type RelevoUniforms, type RimUniforms } from './materials';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -78,7 +78,8 @@ export class AnimatedFighters {
   /** com `FF.R3.models.desligado = true` a luta ignora os modelos (comparar com o boneco antigo) */
   desligado = false;
 
-  constructor(private scene: THREE.Scene, private layer: number) {}
+  /** rim dos corpos: o mesmo objeto das primitivas do lutador (arena e especiais mexem nele) */
+  constructor(private scene: THREE.Scene, private layer: number, private rim?: RimUniforms) {}
 
   /** id → há arquivo? (para o menu e os testes) */
   static existe(id: string): boolean {
@@ -197,7 +198,7 @@ export class AnimatedFighters {
             if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
             const bb = o.geometry.boundingBox;
             const alt = bb ? Math.max(1e-3, bb.max.y - bb.min.y, bb.max.z - bb.min.z) : 1;
-            patchModelo(c, this.relevo, 420 / alt);
+            patchModelo(c, this.relevo, 420 / alt, this.rim);
           }
           return c;
         });
