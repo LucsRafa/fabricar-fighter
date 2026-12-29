@@ -1,0 +1,19 @@
+{
+  // Fase 4: módulos do jogo em TypeScript (src/*.ts), checados aos poucos e sem "strict"
+  // (o render3d continua estrito no tsconfig.json). Um .js entra aqui com // @ts-check quando
+  // estiver pronto para ser checado; os tipos compartilhados ficam em src/tipos/.
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": false,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowJs": true,
+    "checkJs": false,
+    "allowImportingTsExtensions": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src/main.ts", "src/*.ts", "src/tipos/**/*.d.ts"]
+}

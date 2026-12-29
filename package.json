@@ -1,0 +1,26 @@
+{
+  "name": "fabricar-fighter",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Jogo de luta 3D em arena no navegador, com os devs da Fabricar.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "build:legacy": "node build.js",
+    "start": "vite build && vite preview",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.jogo.json",
+    "test": "node build.js && node tests/modulos.js && node tests/smoke.js && node tests/scenes.js && node tests/supers.js && node tests/determinismo.js && node tests/rede.js && node tests/rollback.js && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON tests/anim.mjs"
+  },
+  "dependencies": {
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

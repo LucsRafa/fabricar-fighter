@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-legacy/
+*.png
+!docs/prints/**/*.png
+.DS_Store
+Thumbs.db
