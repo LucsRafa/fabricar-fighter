@@ -48,13 +48,19 @@ vec4 ffNoised( vec3 x ) {
 float ffH = 0.0;
 // bump pelas derivadas da tela (como o bumpMap do Three): vale em qualquer espaço, inclusive com a view espelhada
 vec3 ffBump( vec3 surf_pos, vec3 surf_norm, vec2 dHdxy ) {
-  vec3 vSigmaX = normalize( dFdx( surf_pos ) );
-  vec3 vSigmaY = normalize( dFdy( surf_pos ) );
+  vec3 dX = dFdx( surf_pos );
+  vec3 dY = dFdy( surf_pos );
+  // derivada nula (pixel degenerado): normalize(0) daria NaN, que o bloom espalha pela tela
+  if ( dot( dX, dX ) < 1e-12 || dot( dY, dY ) < 1e-12 ) return surf_norm;
+  vec3 vSigmaX = normalize( dX );
+  vec3 vSigmaY = normalize( dY );
   vec3 R1 = cross( vSigmaY, surf_norm );
   vec3 R2 = cross( surf_norm, vSigmaX );
   float fDet = dot( vSigmaX, R1 );
+  if ( abs( fDet ) < 1e-6 ) return surf_norm;
   vec3 vGrad = sign( fDet ) * ( dHdxy.x * R1 + dHdxy.y * R2 );
-  return normalize( abs( fDet ) * surf_norm - vGrad );
+  vec3 n = abs( fDet ) * surf_norm - vGrad;
+  return dot( n, n ) > 1e-12 ? normalize( n ) : surf_norm;
 }
 `;
 const NOISE =
@@ -113,8 +119,16 @@ const RIM_FRAG = `
   }`;
 
 // patch: instanced = InstancedMesh com iParams; skinned = malha .glb presa a 14 ossos (uB)
+/**
+ * Shaders do realismo ligados. Uma placa/driver que não compila o shader completo deixa a luta sem
+ * lutadores e sem erro (o Three só avisa no console): o Renderer3D então desliga isto e recompila
+ * tudo na versão segura (sem relevo, verniz e variação de rugosidade).
+ */
+export const SHADER = { real: true };
+
 export function patch(mat: THREE.MeshStandardMaterial, rim: RimUniforms, opts: { instanced?: boolean; skinned?: Record<string, { value: unknown }>; key: string }): void {
   mat.onBeforeCompile = (sh) => {
+    const real = SHADER.real;
     Object.assign(sh.uniforms, rim);
     // uniformes do realismo: os da peça (rim) ou zerados
     for (const [k, v] of [['uRelevo', 0], ['uRelFreq', 0.05], ['uVerniz', 0], ['uEmitBoost', 1], ['uRelLocal', 1]] as const) if (!sh.uniforms[k]) sh.uniforms[k] = { value: v };
@@ -137,21 +151,24 @@ export function patch(mat: THREE.MeshStandardMaterial, rim: RimUniforms, opts: {
       fs = fs.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb * mix( 1.0, uEmitBoost, smoothstep( 0.9, 0.99, uEmit ) ), uEmit );\n#include <opaque_fragment>');
       fs = 'uniform float uEmit;\n' + fs;
     }
-    fs = fs
-      .replace('#include <normal_fragment_begin>', NORMAL_BEGIN)
-      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELEVO)
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + VERNIZ)
-      .replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>');
-    // a variação de rugosidade vem depois da rugosidade por instância (que também substitui roughnessmap_fragment)
-    fs = fs.replace('#include <metalnessmap_fragment>', ROUGH_VAR + '\n#include <metalnessmap_fragment>');
-    fs = 'uniform vec3 uRimW;\nuniform vec3 uRimC;\nuniform float uRimK;\n' + NOISE + fs;
-    // peça presa aos ossos: o relevo segue a pose de repouso (position), não a posição já deformada
-    const wpos = opts.skinned ? WPOS.replace('transformed * ffS', 'position') : WPOS;
-    vs = vs.replace('#include <common>', '#include <common>\nuniform float uRelLocal;\nvarying vec3 vWPos;\nvarying vec3 vRelPos;').replace('#include <project_vertex>', '#include <project_vertex>\n' + wpos);
+    fs = fs.replace('#include <normal_fragment_begin>', NORMAL_BEGIN).replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>');
+    if (real) {
+      fs = fs
+        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELEVO)
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + VERNIZ);
+      // a variação de rugosidade vem depois da rugosidade por instância (que também substitui roughnessmap_fragment)
+      fs = fs.replace('#include <metalnessmap_fragment>', ROUGH_VAR + '\n#include <metalnessmap_fragment>');
+      fs = 'uniform vec3 uRimW;\nuniform vec3 uRimC;\nuniform float uRimK;\n' + NOISE + fs;
+      // peça presa aos ossos: o relevo segue a pose de repouso (position), não a posição já deformada
+      const wpos = opts.skinned ? WPOS.replace('transformed * ffS', 'position') : WPOS;
+      vs = vs.replace('#include <common>', '#include <common>\nuniform float uRelLocal;\nvarying vec3 vWPos;\nvarying vec3 vRelPos;').replace('#include <project_vertex>', '#include <project_vertex>\n' + wpos);
+    } else {
+      fs = 'uniform vec3 uRimW;\nuniform vec3 uRimC;\nuniform float uRimK;\nuniform float uEmitBoost;\n' + fs;
+    }
     sh.vertexShader = vs;
     sh.fragmentShader = fs;
   };
-  mat.customProgramCacheKey = () => 'ff-' + opts.key;
+  mat.customProgramCacheKey = () => 'ff-' + opts.key + (SHADER.real ? '' : '-seguro');
 }
 
 // sombra das skins: a mesma deformação pelos ossos no material de profundidade
@@ -202,6 +219,7 @@ export interface RelevoUniforms {
 }
 export function patchModelo(mat: THREE.MeshStandardMaterial, u: RelevoUniforms, esc: number): void {
   mat.onBeforeCompile = (sh) => {
+    if (!SHADER.real) return;
     sh.uniforms.uRelevo = u.uRelevo;
     sh.uniforms.uRelFreq = u.uRelFreq;
     sh.uniforms.uRelEsc = { value: esc };
@@ -223,5 +241,5 @@ export function patchModelo(mat: THREE.MeshStandardMaterial, u: RelevoUniforms, 
         )
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELEVO);
   };
-  mat.customProgramCacheKey = () => 'ff-modelo';
+  mat.customProgramCacheKey = () => (SHADER.real ? 'ff-modelo' : 'ff-modelo-seguro');
 }

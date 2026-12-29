@@ -88,6 +88,13 @@ export class AnimatedFighters {
   /** começa a baixar os modelos que existem; é barato chamar de novo */
   /** nada a fazer no começo: cada modelo é pedido na primeira vez que o personagem aparece (pronto) */
   carregar(): void {}
+  /** materiais dos corpos animados recompilam (troca para os shaders seguros) */
+  recompila(): void {
+    for (const it of this.inst.values()) it.root.traverse((o: any) => {
+      const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of ms) m.needsUpdate = true;
+    });
+  }
   private pedir(id: string): void {
     if (this.pedidos.has(id)) return;
     this.pedidos.add(id);

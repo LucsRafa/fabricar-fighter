@@ -29,7 +29,7 @@ import { AnimatedFighters } from './AnimatedFighter';
 import { Fx3D } from './Fx3D';
 import { cladiioItems } from './CladiioView';
 import { Realismo } from './Realismo';
-import { REAL } from './materials';
+import { REAL, SHADER } from './materials';
 
 const L_ARENA = 0, L_FIGHT = 1, L_FLOOR = 2, L_FX = 3;
 
@@ -174,6 +174,8 @@ class Renderer3D {
       } catch (e) {
         this.renderer = '';
       }
+      // shader que a placa não compila: o Three só avisaria no console e a luta ficaria sem lutadores
+      this.gl.debug.onShaderError = (g, prog, vs, fs) => this.shaderFalhou(g, prog, vs, fs);
       this.setup();
       this.ok = true;
     } catch (err) {
@@ -260,6 +262,7 @@ class Renderer3D {
 
   // ---------------- quadro da luta ----------------
   frame(B: any, ctx: CanvasRenderingContext2D): void {
+    this.quadros++;
     this.B = B;
     this.capturing = false; // se um quadro anterior parou no meio (exceção), os bonecos dos menus não vêm para cá
     if (B !== this.lastB) {
@@ -738,6 +741,41 @@ class Renderer3D {
       cam.layers.set(L_FX);
       gl.render(this.scene, cam);
     }
+  }
+
+  // ---------------- shader que não compila ----------------
+  quadros = 0;
+  /** quadro em que os materiais foram mandados recompilar na versão segura */
+  private seguroEm = -1;
+  /** motivo da última troca (aparece no aviso e em __FF.R3.ultimoErro) */
+  private shaderFalhou(g: WebGLRenderingContext, prog: WebGLProgram, vs: WebGLShader, fs: WebGLShader): void {
+    const linha = (t: string | null) => (t || '').trim().split('\n').slice(0, 3).join(' / ');
+    const msg = `shader: ${linha(g.getProgramInfoLog(prog))} | vs: ${linha(g.getShaderInfoLog(vs))} | fs: ${linha(g.getShaderInfoLog(fs))}`.slice(0, 600);
+    this.ultimoErro = msg;
+    console.warn('[R3] a placa de vídeo não compilou um shader:', msg, '| placa:', this.renderer);
+    // outros programas que falharam no mesmo quadro já estão cobertos pela troca
+    if (this.quadros <= this.seguroEm) return;
+    const ff = FF();
+    if (SHADER.real) {
+      SHADER.real = false;
+      this.semRealismo = true;
+      this.seguroEm = this.quadros;
+      this.scene.traverse((o: any) => {
+        const ms = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+        for (const m of ms) {
+          if ('clearcoat' in m) m.clearcoat = 0; // tira o USE_CLEARCOAT: shader bem menor
+          m.needsUpdate = true;
+        }
+      });
+      this.models.recompila();
+      if (ff.notify) ff.notify('Sua placa de vídeo não aceitou o realismo do 3D: desligado nesta sessão.', 7000);
+      return;
+    }
+    if (!this.ok) return;
+    this.ok = false;
+    this.why = 'shader';
+    this.hide();
+    if (ff.notify) ff.notify('Sua placa de vídeo não compilou o 3D novo: voltando para o motor clássico nesta sessão.', 7000);
   }
 
   // quadro que lançou exceção: guarda o erro e, com 3 seguidos, desliga o Three.js nesta sessão
