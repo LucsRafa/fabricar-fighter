@@ -38,6 +38,34 @@ FF.Battle = (function () {
     return SPR;
   }
 
+  // Peso no desenho (só visual: a lógica nunca lê isto e o rollback não precisa dele).
+  // Amassa no agachamento do pulo, estica no ar pela velocidade vertical e amassa com uma mola
+  // curta ao pousar. Conta pelo quadro da luta (B.time), então respeita hitstop, câmera lenta
+  // e pausa. Fica num WeakMap fora da Battle de propósito: não é estado da luta.
+  const JEITO = new WeakMap();
+  const POUSO = 11; // quadros da mola do pouso
+  function peso(f, agora) {
+    if (!f || f.def == null) return 1;
+    let j = JEITO.get(f);
+    if (!j || agora < j.t) JEITO.set(f, (j = { ar: !!f.airborne, pouso: -1e9, t: agora }));
+    const ar = !!f.airborne;
+    if (j.ar && !ar) j.pouso = agora; // acabou de pousar
+    j.ar = ar;
+    j.t = agora;
+    let k = 1;
+    // antecipação: o agachamento do pulo afunda até 8%
+    if (f.state === 'jumpSquat') k -= 0.08 * Math.min(1, (f.stateFrame + 1) / Math.max(1, f.def.jumpSquat || 1));
+    // no ar: estica subindo e caindo rápido; no topo do arco fica normal
+    if (ar) k += Math.min(0.06, Math.abs(f.vy || 0) * 0.004);
+    // pouso: entra amassado e volta com uma mola amortecida
+    const dp = agora - j.pouso;
+    if (!ar && dp >= 0 && dp < POUSO) {
+      const t = dp / POUSO;
+      k -= 0.1 * Math.exp(-3.5 * t) * Math.cos(t * Math.PI * 1.6);
+    }
+    return k;
+  }
+
   class Battle {
     constructor(opts) {
       // semente do sorteio da lógica: no online os dois PCs usam a mesma (fora dele, qualquer uma)
@@ -389,7 +417,7 @@ FF.Battle = (function () {
       const dp = this.depthOf(f);
       const cx = this.cam.x;
       ctx.translate(cx + dp.k * (f.x + ox - cx), dp.oy + dp.k * f.y);
-      ctx.scale(f.facing * dp.k, dp.k * (1 - (f.squash || 0)));
+      ctx.scale(f.facing * dp.k, dp.k * (1 - (f.squash || 0)) * peso(f, this.time));
       if (alpha != null) ctx.globalAlpha = alpha;
       if (f.vanish) ctx.globalAlpha *= 1 - f.vanish;
       const pose = FF.Anim.pose(f);
