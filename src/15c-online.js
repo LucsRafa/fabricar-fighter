@@ -157,7 +157,8 @@
         if (m && this.codigo.length < 4) { this.codigo += m[2]; FF.Audio.sfx('ui'); }
         if (e.code === 'Backspace') this.codigo = this.codigo.slice(0, -1);
       }
-      if (e.type === 'back' || (e.type === 'key' && e.code === 'Escape')) return this.fecharCodigo();
+      // Backspace apaga um dígito; só fecha quando já não há o que apagar
+      if ((e.type === 'back' && !(e.code === 'Backspace' && this.codigo.length)) || (e.type === 'key' && e.code === 'Escape')) return this.fecharCodigo();
       if (e.type === 'ok' && this.codigo.length === 4) {
         FF.Audio.sfx('ok');
         const sala = new FF.Net.Sala();

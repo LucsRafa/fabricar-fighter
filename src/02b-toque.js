@@ -45,7 +45,7 @@ FF.Toque = (function () {
 #toque * { box-sizing: border-box; }
 #toque .bt { pointer-events: auto; touch-action: none; position: absolute; display: flex; flex-direction: column; align-items: center;
   justify-content: center; border-radius: 50%; color: #fff; font-weight: 700; line-height: 1; text-shadow: 0 1px 2px #000a;
-  background: rgba(20, 24, 60, 0.42); border: 2px solid rgba(255, 255, 255, 0.35); backdrop-filter: blur(2px);
+  background: rgba(20, 24, 60, 0.42); border: 2px solid rgba(255, 255, 255, 0.35);
   transition: transform 90ms ease-out, background 90ms ease-out; }
 #toque .bt small { font-size: 10px; opacity: 0.85; font-weight: 600; letter-spacing: 0.02em; }
 #toque .bt b { font-size: 15px; }
@@ -146,11 +146,12 @@ FF.Toque = (function () {
     el.className = 'topo';
     el.textContent = texto;
     el.style[lado] = `max(10px, env(safe-area-inset-${lado}))`;
+    // a ação vai no click (soltar o dedo): só ele vale como gesto do usuário para tela cheia
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       el.classList.add('on');
-      acao();
     });
+    el.addEventListener('click', acao);
     const fim = () => el.classList.remove('on');
     el.addEventListener('pointerup', fim);
     el.addEventListener('pointercancel', fim);
@@ -218,6 +219,10 @@ FF.Toque = (function () {
       raiz.querySelectorAll('.on').forEach((e) => e.classList.remove('on'));
     };
     window.addEventListener('blur', largaTudo);
+    // o áudio só destrava ao soltar o dedo (pointerdown não conta como gesto no celular)
+    const destrava = () => FF.Audio.init();
+    window.addEventListener('pointerup', destrava, { passive: true });
+    window.addEventListener('touchend', destrava, { passive: true });
     document.addEventListener('visibilitychange', () => { if (document.hidden) largaTudo(); });
     requestAnimationFrame(atualiza);
   }
@@ -257,6 +262,7 @@ FF.Toque = (function () {
     const novo = digitando ? 'codigo' : luta ? 'luta' : 'menu';
     if (novo !== modo) {
       modo = novo;
+      FF.Input.mouse.click = false; // toque perdido na tela durante a luta não vira clique no menu seguinte
       botoesLuta.style.display = modo === 'luta' ? '' : 'none';
       botoesMenu.style.display = modo === 'menu' ? '' : 'none';
       dpad.style.display = modo === 'codigo' ? 'none' : '';
