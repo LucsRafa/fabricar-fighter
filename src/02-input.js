@@ -90,6 +90,15 @@ FF.Input = (function () {
     });
   };
 
+  // tecla virtual (controles de toque): o mesmo efeito de apertar/soltar a tecla no teclado
+  I.injeta = function (code, down) {
+    if (down) {
+      if (!keys.has(code)) menuQueue.push(code);
+      keys.add(code);
+      FF.Audio.init();
+    } else keys.delete(code);
+  };
+
   I.waitRebind = function (cb) {
     rebindCb = cb;
   };

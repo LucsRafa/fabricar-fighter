@@ -96,7 +96,8 @@ FF.Settings = {
       engine: 'three', // 'three' (Three.js) ou 'classic' (WebGL próprio, FF.GL)
       shadows: true,
       bloom: false, // brilho nos supers: desligado por padrão (podia lavar a tela de branco)
-      realismo: true, // Three.js: luz de ambiente, reflexo, chuva/brasas, feixes de luz, relevo, verniz, HDR e desfoque
+      // celular/tablet (tela de toque) começa sem o realismo: placa mais fraca e menos bateria
+      realismo: !(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches), // Three.js: luz de ambiente, reflexo, chuva/brasas, feixes de luz, relevo, verniz, HDR e desfoque
       difficulty: 'normal',
       bindings: FF.Input.defaultBindings(),
     };

@@ -33,6 +33,7 @@
   FF.Save.load();
   if (FF.Skins) FF.Skins.preload(); // só as skins escolhidas no Visual; as outras carregam quando entram na luta
   FF.Input.attach(canvas);
+  if (FF.Toque) FF.Toque.init();
 
   let last = performance.now();
   let acc = 0;

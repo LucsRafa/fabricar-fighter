@@ -10,6 +10,7 @@ import './00-core.js';
 import './00b-save.js';
 import './01-audio.js';
 import './02-input.js';
+import './02b-toque.js';
 import './03-characters.ts';
 import './04-animation.js';
 import './04b-gl3d.js';
