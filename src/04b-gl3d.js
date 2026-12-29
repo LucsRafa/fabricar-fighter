@@ -843,7 +843,7 @@ void main(){
     hell([-0.08, 0.02, 0.9], earS * 0.6, earS, earS * 0.5, c.skinShade);
     hell([-0.08, 0.02, -0.9], earS * 0.6, earS, earS * 0.5, c.skinShade);
     // queixo e maxilar (o rosto deixa de ser uma bola)
-    if (f.id !== 'marcelao') hell([0.4, -0.52, 0], 0.56, 0.4, 0.74, c.skin, { shine: 18 });
+    if (f.id !== 'marcelao') hell([0.3, -0.46, 0], 0.62, 0.44, 0.8, c.skin, { shine: 18 });
     // nariz: ponte + ponta
     hell([0.9, 0.0, 0], 0.1, 0.22, 0.1, c.skin, { shine: 22 });
     hell([0.95, -0.08, 0], 0.18, 0.2, 0.16, c.skinShade, { shine: 20 });
@@ -853,13 +853,13 @@ void main(){
     for (const z of [0.38, -0.38]) {
       if (closed) hbox([0.86, 0.12, z], 0.05, 0.04, 0.22, '#1A1033');
       else {
-        hell([0.8, 0.12, z], 0.1, face === 'shock' ? 0.15 : 0.12, 0.13, '#F7F7FB', { shine: 60 });
-        if (def.eyeColor) hell([0.86, 0.12, z * 1.01], 0.06, 0.08, 0.085, def.eyeColor, { shine: 80 });
-        hell([0.88, 0.12, z * 1.02], def.eyeColor ? 0.04 : 0.055, def.eyeColor ? 0.045 : 0.07, def.eyeColor ? 0.045 : 0.07, '#1A1033', { shine: 80 });
-        hell([0.93, 0.16, z * 1.0 + 0.02], 0.02, 0.022, 0.022, '#FFFFFF', { emit: 1 });
+        hell([0.8, 0.12, z], 0.12, face === 'shock' ? 0.19 : 0.155, 0.16, '#F7F7FB', { shine: 60 });
+        if (def.eyeColor) hell([0.87, 0.12, z * 1.01], 0.07, 0.1, 0.105, def.eyeColor, { shine: 80 });
+        hell([0.9, 0.12, z * 1.02], def.eyeColor ? 0.045 : 0.065, def.eyeColor ? 0.055 : 0.088, def.eyeColor ? 0.055 : 0.088, '#1A1033', { shine: 80 });
+        hell([0.95, 0.17, z * 1.0 + 0.025], 0.025, 0.03, 0.03, '#FFFFFF', { emit: 1 });
         // pálpebra superior: dá expressão (franze na raiva, abre no susto)
         const lid = face === 'shout' || face === 'smug' ? 0.32 * (z > 0 ? 1 : -1) : 0;
-        if (face !== 'shock') hbox([0.84, 0.235, z], 0.08, 0.05, 0.3, c.skinShade, null, M.Rx(lid));
+        if (face !== 'shock') hbox([0.84, 0.27, z], 0.08, 0.05, 0.34, c.skinShade, null, M.Rx(lid));
       }
     }
     // boca
@@ -871,7 +871,7 @@ void main(){
     // sobrancelhas
     const browCol = f.id === 'cigarrao' ? '#F3F6FF' : c.hair;
     const browH = f.id === 'marcelao' ? 0.1 : 0.06;
-    for (const z of [0.38, -0.38]) hbox([0.84, 0.38, z], 0.1, browH, 0.3, browCol, null, M.Rz(f.id === 'marcelao' ? -0.25 : 0.05));
+    for (const z of [0.38, -0.38]) hbox([0.84, 0.42, z], 0.1, browH * 1.15, 0.32, browCol, null, M.Rz(f.id === 'marcelao' ? -0.25 : 0.05));
 
     if (f.id === 'andinho') {
       hell([-0.12, 0.38, 0], 0.92, 0.68, 0.94, c.hair, { shine: 30 });
@@ -913,23 +913,24 @@ void main(){
       hell([-0.6, 0.45, 0], 0.5, 0.36, 0.74, c.hair, { shine: 80 });
       hell([0.42, 0.78, 0], 0.4, 0.22, 0.6, c.hair, { shine: 80 }, M.Rz(-0.3));
       // barba, costeletas e bigode bem ralos: camada fina e translúcida colada no rosto
-      const st = { a: 0.34, shine: 2 };
-      hell([0.3, -0.5, 0], 0.68, 0.52, 0.99, c.hair, st);          // mandíbula e queixo
-      hell([0.02, -0.08, 0.86], 0.2, 0.4, 0.14, c.hair, st);        // costeleta
-      hell([0.02, -0.08, -0.86], 0.2, 0.4, 0.14, c.hair, st);
-      hell([0.9, -0.33, 0], 0.09, 0.05, 0.32, c.hair, { a: 0.42, shine: 2 }); // bigode
+      // (opaca e na cor entre pele e cabelo: translúcida virava uma bolha de vidro em volta do queixo)
+      const stub = FF.Anim.mixHex(c.skin, c.hair, 0.4);
+      hell([0.31, -0.5, 0], 0.64, 0.46, 0.83, stub, { shine: 2 });   // mandíbula e queixo
+      hell([0.02, -0.08, 0.8], 0.2, 0.4, 0.14, stub, { shine: 2 });  // costeleta
+      hell([0.02, -0.08, -0.8], 0.2, 0.4, 0.14, stub, { shine: 2 });
+      hell([0.9, -0.33, 0], 0.09, 0.05, 0.32, FF.Anim.mixHex(c.skin, c.hair, 0.6), { shine: 2 }); // bigode
     } else if (f.id === 'rodolfo') {
       // laterais raspadas + topete só em cima, alto na frente
-      hell([-0.2, 0.05, 0], 0.83, 0.8, 1.0, '#5A4434', { a: 0.5, shine: 4 });
+      hell([-0.2, 0.05, 0], 0.83, 0.8, 1.0, FF.Anim.mixHex(c.skin, '#5A4434', 0.55), { shine: 4 });
       hell([-0.05, 0.68, 0], 0.86, 0.38, 0.72, c.hair, { shine: 50 });
       hell([0.42, 0.92, 0], 0.48, 0.34, 0.6, c.hair, { shine: 50 }, M.Rz(-0.35));
       hell([0.72, 0.86, 0], 0.22, 0.2, 0.46, c.hair, { shine: 50 }, M.Rz(-0.6));
       // barba ralinha (barba por fazer): camada fina e translúcida + costeletas e bigode
-      const st = { a: 0.42, shine: 2 };
-      hell([0.3, -0.5, 0], 0.68, 0.52, 0.99, c.hair, st);
-      hell([0.02, -0.08, 0.86], 0.2, 0.4, 0.14, c.hair, st);
-      hell([0.02, -0.08, -0.86], 0.2, 0.4, 0.14, c.hair, st);
-      hell([0.9, -0.33, 0], 0.09, 0.05, 0.34, c.hair, { a: 0.5, shine: 2 });
+      const stub = FF.Anim.mixHex(c.skin, c.hair, 0.45);
+      hell([0.31, -0.5, 0], 0.64, 0.46, 0.83, stub, { shine: 2 });
+      hell([0.02, -0.08, 0.8], 0.2, 0.4, 0.14, stub, { shine: 2 });
+      hell([0.02, -0.08, -0.8], 0.2, 0.4, 0.14, stub, { shine: 2 });
+      hell([0.9, -0.33, 0], 0.09, 0.05, 0.34, FF.Anim.mixHex(c.skin, c.hair, 0.65), { shine: 2 });
     } else if (f.id === 'marcus') {
       hell([0.35, -0.55, 0], 0.72, 0.6, 0.96, c.hair, { shine: 8 });
       hell([0.9, -0.3, 0], 0.16, 0.1, 0.42, c.hair, { shine: 8 });
