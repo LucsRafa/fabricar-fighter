@@ -16,6 +16,7 @@ import './04-animation.js';
 import './04b-gl3d.js';
 import './04c-skins.js';
 import './04d-escultura.js';
+import './04e-balanco.js';
 import './05-collision.js';
 import './05c-arena.js';
 import './06-fx.js';

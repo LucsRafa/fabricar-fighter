@@ -447,6 +447,8 @@ void main(){
     // peças de objetos de cena e da cabeça: o render3d as desenha junto com um modelo animado
     // (objetos na mão; a cabeça traz o rosto, que muda com a expressão)
     let naMao = false, naCabeca = false;
+    // vivo: o lutador da luta neste quadro (cabelo e cordões com física); rastros, retratos e o assar não
+    const vivo = !!(opts && opts.vivo && FF.Balanco && f.frameCount != null);
     let pular = false; // corpo esculpido: as peças primitivas do corpo não entram (cabeça, acessórios e objetos sim)
     const put = (mesh, local, col, o) => {
       if (pular) return;
@@ -778,6 +780,16 @@ void main(){
       // capuz e fone dourado no pescoço
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0] - 10, neck3[1] - 6, -6), M.Rx(Math.PI / 2)), M.S(24, 24, 40)), c.shade, { shine: 6 });
       put(meshes.torus, M.mul(M.mul(M.T(neck3[0] + 2, neck3[1] - 4, 0), M.Rx(Math.PI / 2 + 0.3)), M.S(16, 16, 16)), c.accent, { shine: 70 });
+      if (vivo) {
+        // cordões do capuz (Verlet), com a ponteira mais escura
+        const fr = along(0.75, chestR * (corpo ? 1.02 : 0.86))[0];
+        for (const zz of [1, -1]) {
+          const pts = FF.Balanco.corda(f, 'capuz' + zz, [neck3[0] + 9, neck3[1] - 12, zz * 7], 4, 8, fr);
+          for (let i = 1; i < pts.length; i++) capsule(pts[i - 1], pts[i], 1.7, c.light || '#FFFFFF', { shine: 10 });
+          const t = pts[pts.length - 1];
+          capsule([t[0], t[1], t[2]], [t[0], t[1] - 4, t[2]], 2.1, c.shade, { shine: 20 });
+        }
+      }
     }
     if (f.id === 'jailson' || f.id === 'cigarrao' || f.id === 'rodolfo' || f.id === 'marcus' || f.id === 'lucas') {
       // gola careca da camiseta
@@ -786,8 +798,18 @@ void main(){
     if (f.id === 'ed') {
       // cordão azul do crachá
       const bp = along(0.5, chestR * tDepth * 0.2);
-      capsule([neck3[0] + 4, neck3[1] - 6, chestR * tDepth * 0.42], [bp[0] + chestR * 0.8, bp[1] + 14, chestR * tDepth * 0.52], 2.2, c.accent);
-      put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.82, bp[1], chestR * tDepth * 0.55), M.S(5, 28, 22)), '#F3F6FF', { shine: 10 });
+      const a0 = corpo && vivo ? [bp[0] + chestR * 0.96, neck3[1] - 12, chestR * tDepth * 0.42] : [neck3[0] + 4, neck3[1] - 6, chestR * tDepth * 0.42], a1 = [bp[0] + chestR * 0.8, bp[1] + 14, chestR * tDepth * 0.52];
+      if (vivo) {
+        // cordão de verdade (Verlet): balança com o corpo e o crachá vai na ponta, sem entrar no peito
+        const n = 5, elo = Math.max(5, Math.hypot(a1[0] - a0[0], a1[1] - a0[1]) / (n - 1));
+        const pts = FF.Balanco.corda(f, 'cracha', a0, n, elo, bp[0] + chestR * (corpo ? 1.0 : 0.76));
+        for (let i = 1; i < n; i++) capsule(pts[i - 1], [pts[i][0], pts[i][1], a1[2]], 2.2, c.accent);
+        const b = pts[n - 1], u = pts[n - 2], ang = Math.atan2(b[0] - u[0], u[1] - b[1]);
+        put(meshes.box, M.mul(M.mul(M.T(b[0], b[1] - 14, chestR * tDepth * 0.55), M.Rz(-ang * 0.6)), M.S(5, 28, 22)), '#F3F6FF', { shine: 10 });
+      } else {
+        capsule(a0, a1, 2.2, c.accent);
+        put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.82, bp[1], chestR * tDepth * 0.55), M.S(5, 28, 22)), '#F3F6FF', { shine: 10 });
+      }
     }
     if (c.outfit === 'noel') {
       // cinto preto com fivela dourada e barra branca no fim do casaco
@@ -847,7 +869,14 @@ void main(){
       put(mesh, M.mul(HM, local), col, o);
       naCabeca = false;
     };
-    const hell = (v, sx, sy, sz, col, o, rot) => hput(meshes.sphere, M.mul(M.mul(M.T(...hp(...v)), rot || M.id()), M.S(sx * r, sy * r, sz * r)), col, o);
+    // cabelo de cima balança (mola presa à cabeça); barba e costeletas ficam
+    const cab = vivo ? FF.Balanco.cabelo(f, headC[0], headC[1]) : null;
+    const sobe = (v, col) => {
+      if (!cab || col !== c.hair || v[1] < 0.2) return v;
+      const w = Math.min(1, (v[1] - 0.2) / 0.7) / r;
+      return [v[0] + cab[0] * w, v[1] + cab[1] * w, v[2]];
+    };
+    const hell = (v, sx, sy, sz, col, o, rot) => hput(meshes.sphere, M.mul(M.mul(M.T(...hp(...sobe(v, col))), rot || M.id()), M.S(sx * r, sy * r, sz * r)), col, o);
     const hbox = (v, sx, sy, sz, col, o, rot) => hput(meshes.box, M.mul(M.mul(M.T(...hp(...v)), rot || M.id()), M.S(sx * r, sy * r, sz * r)), col, o);
     const skull = { marcelao: [1.0, 1.04, 0.98], jailson: [0.98, 1.06, 0.96], marcus: [1.0, 1.04, 0.98], rodolfo: [1.0, 1.04, 0.98] }[f.id] || [0.95, 1.05, 0.92];
     hell([0, 0, 0], ...skull, c.skin, { shine: f.id === 'cigarrao' || f.id === 'marcus' || f.id === 'jailson' ? 55 : 22 });
@@ -1107,7 +1136,7 @@ void main(){
     const facing = m.a < 0 ? -1 : 1;
     // spinZ: o Ed usado de espada gira em volta dos pés
     const actor = M.mul(M.mul(M.Ry(-G.yaw * facing), M.S(facing, 1, 1)), f.spinZ ? M.Rz(f.spinZ) : M.id());
-    const built = buildActor(f, p, { actor });
+    const built = buildActor(f, p, { actor, vivo: true });
     if (flash) for (const it of built.items) {
       it.col = [1, 1, 1];
       it.emit = 0.75;

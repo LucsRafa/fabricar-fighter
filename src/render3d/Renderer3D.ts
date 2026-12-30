@@ -445,7 +445,7 @@ class Renderer3D {
     const ga = ctx.globalAlpha == null ? 1 : ctx.globalAlpha;
     // modelo animado (Fase 2). Rolando como bola, o boneco de primitivas continua (não há clip disso).
     const bola = f.rolling || (f.state === 'attack' && f.move && f.move.ball);
-    const built = G.buildActor(f, p, { actor: A });
+    const built = G.buildActor(f, p, { actor: A, vivo: true });
     // com skin .glb (04c) equipada, a skin manda: fica no boneco de primitivas
     if (!bola && !built.skinned && this.models.pronto(f.id) && this.models.draw(f, pl.W, A, flash, ga)) {
       // objetos na mão (notebook, celular, raquete, bolacha, caixa): as peças do buildActor, levadas até
