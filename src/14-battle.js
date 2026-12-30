@@ -82,8 +82,50 @@ FF.Battle = (function () {
     }
     c.t = agora;
     const atraso = Math.max(-22, Math.min(22, (c.a - alvo) * 2 * 0.7));
-    if (Math.abs(atraso) < 0.05) return pose;
-    return Object.assign({}, pose, { head: (pose.head || 0) + atraso });
+    const corpo = corpoVivo(f, pose, agora);
+    if (Math.abs(atraso) < 0.05 && !corpo) return pose;
+    const out = Object.assign({}, pose, { head: (pose.head || 0) + atraso });
+    if (corpo) {
+      out.lean = (pose.lean || 0) + corpo.lean;
+      out.fa1 = (pose.fa1 || 0) + corpo.braco;
+      out.ba1 = (pose.ba1 || 0) + corpo.braco * 1.3;
+      out.fa2 = (pose.fa2 || 0) + corpo.cotovelo;
+      out.ba2 = (pose.ba2 || 0) + corpo.cotovelo * 1.3;
+    }
+    return out;
+  }
+
+  // Inércia do tronco (só visual, mesmo esquema): a aceleração do corpo no chão empurra uma mola, então
+  // ao parar de andar ou no fim do dash o tronco passa um pouco do ponto e volta, ao ser empurrado por
+  // um golpe ele fica para trás, e os braços balançam atrasados. Nunca nos golpes, agarrões, quedas e
+  // giros: ali a pose da lógica vai inteira para o desenho (o membro que bate fica onde a hitbox está).
+  const INERCIA = new WeakMap();
+  const SOLTO = { idle: 1, walkF: 1, walkB: 1, dashF: 1, dashB: 1, crouch: 1, land: 1, hitstun: 1, blockstun: 1, dizzy: 1, step: 1 };
+  function corpoVivo(f, pose, agora) {
+    let c = INERCIA.get(f);
+    if (!c || agora < c.t || agora - c.t > 8 || Math.abs(f.x - c.x) > 60) {
+      INERCIA.set(f, (c = { t: agora, x: f.x, vx: 0, d: 0, v: 0 }));
+      return null;
+    }
+    const solto = SOLTO[f.state] && !f.airborne;
+    for (let i = c.t; i < agora; i++) {
+      const n = agora - c.t;
+      const nv = ((f.x - c.x) / n) * (f.facing || 1); // velocidade para a frente (px por quadro)
+      const acc = solto ? Math.max(-4, Math.min(4, nv - c.vx)) : 0;
+      c.vx = nv;
+      c.v += -acc * 1.6 - c.d * 0.14 - c.v * 0.26;
+      c.d += c.v;
+    }
+    c.x = f.x;
+    c.t = agora;
+    if (!solto) {
+      c.d *= 0.6; // entra num golpe: a mola some depressa, sem empurrar a pose da lógica
+      c.v *= 0.6;
+      return null;
+    }
+    const d = Math.max(-10, Math.min(10, c.d));
+    if (Math.abs(d) < 0.1) return null;
+    return { lean: d, braco: d * 1.4, cotovelo: -d * 0.8 };
   }
 
   class Battle {
