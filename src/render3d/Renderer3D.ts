@@ -641,9 +641,11 @@ class Renderer3D {
     this.skins.rim.uEmitBoost!.value = boost;
     if (this.bloom) {
       // limiar pelo canal mais forte (ver brilhoMax): superfície iluminada fica abaixo, luz HDR passa
-      this.bloom.strength = this.wantBloom ? 0.6 : 0.45;
-      this.bloom.threshold = this.wantBloom ? 1.0 : 1.5;
-      this.bloom.radius = this.wantBloom ? 0.45 : 0.5;
+      // raio curto: o brilho fica em volta da luz. Raio largo espalhava as lâmpadas do teto num véu
+      // leitoso sobre a tela toda (imagem lavada, sem contraste)
+      this.bloom.strength = this.wantBloom ? 0.6 : 0.38;
+      this.bloom.threshold = this.wantBloom ? 1.0 : 1.6;
+      this.bloom.radius = this.wantBloom ? 0.3 : 0.12;
     }
     this.vp.fromArray(this.P).multiply(new THREE.Matrix4().fromArray(this.V));
     this.real.movimento(on && !!comp && sd.shake !== false && !cena, this.vp, [c[0], 150, c[1]], [dx, dz]);
