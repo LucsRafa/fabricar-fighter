@@ -29,6 +29,7 @@ import { AnimatedFighters } from './AnimatedFighter';
 import { Fx3D } from './Fx3D';
 import { cladiioItems } from './CladiioView';
 import { Realismo } from './Realismo';
+import { Ambiente } from './Ambiente';
 import { REAL, SHADER } from './materials';
 
 const L_ARENA = 0, L_FIGHT = 1, L_FLOOR = 2, L_FX = 3;
@@ -114,6 +115,7 @@ class Renderer3D {
   private wantBloom = false;
   private aquecer = 2; // quadros de bloom fora da tela antes de mostrar (ver o render com bloom)
   private real!: Realismo;
+  private amb!: Ambiente; // grama, névoa e fogo da arena (ver Ambiente.ts)
   private hemiBase = 2.1;
   private keyBase = 2.8;
   /** realismo ligado neste quadro (Configurações e desempenho) */
@@ -220,6 +222,7 @@ class Renderer3D {
     this.fx3d = new Fx3D(L_FX);
     s.add(this.fx3d.mesh);
     this.real = new Realismo(this.gl, s, { arena: L_ARENA, fight: L_FIGHT, floor: L_FLOOR, fx: L_FX });
+    this.amb = new Ambiente(s, { arena: L_ARENA, fight: L_FIGHT, floor: L_FLOOR, fx: L_FX });
     // camadas de tela inteira
     const quad = new THREE.PlaneGeometry(2, 2);
     const basic = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }, o));
@@ -270,7 +273,10 @@ class Renderer3D {
       this.skins.reset();
       this.models.reset();
     }
-    if (B.arena) this.real.arena(B.arena.id);
+    if (B.arena) {
+      this.real.arena(B.arena.id);
+      this.amb.arena(B.arena.id);
+    }
     this.drew = false;
     this.ents.length = 0;
     this.nGlow = this.nBlob = this.nFx = 0;
@@ -609,6 +615,7 @@ class Renderer3D {
     // realismo (Configurações): IBL, reflexo, partículas, feixes, relevo, verniz, HDR e desfoque
     const on = (this.realOn = sd.realismo !== false && !this.semRealismo);
     this.real.quadro(on, c, this.P, h, w, cena);
+    this.amb.quadro(on, c);
     const amb = on ? this.real.ambiente() : { tex: null, k: 0 };
     this.scene.environment = amb.tex;
     this.envK = amb.k * (1 + this.real.flash * 3);
@@ -737,7 +744,7 @@ class Renderer3D {
     cam.layers.set(L_FIGHT);
     gl.render(this.scene, cam);
     // 6. faíscas e poeira por cima de tudo
-    if (this.nFx || this.real.frenteAtiva(this.realOn)) {
+    if (this.nFx || this.real.frenteAtiva(this.realOn) || this.amb.frenteAtiva(this.realOn)) {
       cam.layers.set(L_FX);
       gl.render(this.scene, cam);
     }
