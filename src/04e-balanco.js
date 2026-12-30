@@ -18,11 +18,16 @@ FF.Balanco = (function () {
 
   function estado(f) {
     let e = EST.get(f);
-    const fc = f.frameCount || 0;
-    if (!e || fc < e.fc || fc - e.fc > 6) EST.set(f, (e = { fc, passos: 0, cab: null, cordas: {} }));
-    e.passos = Math.min(3, fc - e.fc);
-    e.fc = fc;
+    if (!e) EST.set(f, (e = { cab: null, cordas: {} }));
     return e;
+  }
+  // passos desde o último desenho desta peça (cada cabelo e cordão conta o seu); null = recomeça do repouso
+  function passos(f, o) {
+    const fc = f.frameCount || 0;
+    if (!o || fc < o.fc || fc - o.fc > 6) return null;
+    const n = Math.min(3, fc - o.fc);
+    o.fc = fc;
+    return n;
   }
   // ponto do boneco (x para a frente, y para cima) -> mundo (x da arena, y para baixo)
   const mundo = (f, x, y) => [f.x + (f.facing || 1) * x, f.y - y];
@@ -36,9 +41,13 @@ FF.Balanco = (function () {
     const e = estado(f);
     const [X, Y] = mundo(f, hx, hy);
     let c = e.cab;
-    if (!c) c = e.cab = { X, Y, vX: 0, vY: 0, ox: 0, oy: 0, vx: 0, vy: 0 };
-    for (let i = 0; i < e.passos; i++) {
-      const vX = (X - c.X) / e.passos, vY = (Y - c.Y) / e.passos;
+    let n = passos(f, c);
+    if (n == null) {
+      c = e.cab = { fc: f.frameCount || 0, X, Y, vX: 0, vY: 0, ox: 0, oy: 0, vx: 0, vy: 0 };
+      n = 0;
+    }
+    for (let i = 0; i < n; i++) {
+      const vX = (X - c.X) / n, vY = (Y - c.Y) / n;
       const aX = vX - c.vX, aY = vY - c.vY;
       c.vX = vX;
       c.vY = vY;
@@ -62,14 +71,16 @@ FF.Balanco = (function () {
     const e = estado(f);
     let c = e.cordas[nome];
     const [AX, AY] = mundo(f, a[0], a[1]);
-    if (!c || c.n !== n) {
-      c = e.cordas[nome] = { n, P: [], Q: [] };
+    let ps = c && c.n === n ? passos(f, c) : null;
+    if (ps == null) {
+      ps = 0;
+      c = e.cordas[nome] = { n, fc: f.frameCount || 0, P: [], Q: [] };
       for (let i = 0; i < n; i++) {
         c.P.push([AX, AY + i * elo, a[2]]);
         c.Q.push([AX, AY + i * elo, a[2]]);
       }
     }
-    for (let s = 0; s < e.passos; s++) {
+    for (let s = 0; s < ps; s++) {
       for (let i = 1; i < n; i++) {
         const p = c.P[i], q = c.Q[i];
         const vx = (p[0] - q[0]) * 0.94, vy = (p[1] - q[1]) * 0.94, vz = (p[2] - q[2]) * 0.9;

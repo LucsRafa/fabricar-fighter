@@ -446,8 +446,11 @@ class Renderer3D {
     // modelo animado (Fase 2). Rolando como bola, o boneco de primitivas continua (não há clip disso).
     const bola = f.rolling || (f.state === 'attack' && f.move && f.move.ball);
     const built = G.buildActor(f, p, { actor: A, vivo: true });
-    // com skin .glb (04c) equipada, a skin manda: fica no boneco de primitivas
-    if (!bola && !built.skinned && this.models.pronto(f.id) && this.models.draw(f, pl.W, A, flash, ga)) {
+    // com skin .glb (04c) equipada, a skin manda: fica no boneco de primitivas. Com o corpo esculpido
+    // (pronto ou a caminho), o modelo animado só entra se for um modelo próprio que pede a vez (prefere)
+    const esc = built.esculpido || !!(ff.Escultura && ff.Escultura.planejado(f.id));
+    const skinGlb = built.skinned && !built.esculpido;
+    if (!bola && !skinGlb && (!esc || this.models.prefere(f.id)) && this.models.pronto(f.id) && !(esc && this.models.assado(f.id)) && this.models.draw(f, pl.W, A, flash, ga)) {
       // objetos na mão (notebook, celular, raquete, bolacha, caixa): as peças do buildActor, levadas até
       // a mão do modelo. No modelo assado a pose é a mesma das primitivas, então já batem.
       // no modelo assado a cabeça (rosto, expressões, cabelo) também vem das primitivas, no mesmo lugar
@@ -497,7 +500,7 @@ class Renderer3D {
     const pl = place(ctx, this.B);
     if (!pl || alpha <= 0.01) return;
     // modelo do Mixamo: o rastro de primitivas não combina com ele; o assado tem a mesma forma das primitivas
-    if (this.models.pronto(f.id) && !this.models.assado(f.id)) return;
+    if (this.models.carregado(f.id) && !this.models.assado(f.id)) return;
     const G = FF().GL, M = G.M;
     const facing = ctx.getTransform().a < 0 ? -1 : 1;
     const A = M.mul(M.mul(M.Ry(-G.yaw * facing), M.S(facing, 1, 1)), f.spinZ ? M.Rz(f.spinZ) : M.id());

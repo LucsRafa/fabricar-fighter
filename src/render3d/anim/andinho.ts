@@ -15,6 +15,9 @@ export interface ModeloDef {
   altura?: number;
   /** osso da mão da frente (Mixamo: 'mixamorigRightHand'); os objetos na mão seguem este osso */
   ossoMao?: string;
+  /** modelo próprio (Mixamo/Blender) que vence o corpo esculpido. Sem isto, com o corpo esculpido
+   * o .glb nem é baixado (o assado é igual às primitivas, e o esculpido fica no lugar delas) */
+  prefere?: boolean;
 }
 
 export const ANDINHO: ModeloDef = {

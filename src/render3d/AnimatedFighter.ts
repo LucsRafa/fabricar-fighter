@@ -111,6 +111,14 @@ export class AnimatedFighters {
         if (e instanceof TypeError) setTimeout(() => this.pedidos.delete(id), 30000);
       });
   }
+  /** a definição pede este modelo no lugar do corpo esculpido (ver ModeloDef.prefere) */
+  prefere(id: string): boolean {
+    return !!MODELOS.find((m) => m.id === id && m.prefere);
+  }
+  /** já carregado (não pede o download) */
+  carregado(id: string): boolean {
+    return !this.desligado && this.modelos.has(id);
+  }
   pronto(id: string): boolean {
     if (this.desligado) return false;
     if (!this.modelos.has(id)) {

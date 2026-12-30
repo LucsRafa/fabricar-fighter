@@ -180,7 +180,7 @@ FF.Escultura = (function () {
     // coxas separadas): o que se cruza no campo some da malha e viraria buraco quando o membro se mexe.
     // Na luta a profundidade volta à das primitivas (`zJogo`, lido pelo buildSkinned).
     const ruR = (uw / 2) * 1.06 * (isM ? 1.12 : 1), rtR = (tw / 2) * 1.08;
-    const zEl = chestR * tDepth + ruR + 8, zWr = zEl + 6;
+    const zEl = chestR * tDepth + ruR + 22, zWr = zEl + 34; // braços bem abertos: a mão longe da coxa
     const zLeg = Math.max(zL, rtR + 5);
     const R = {};
     R.pelvis = P(J.hip, 0);
@@ -398,6 +398,7 @@ FF.Escultura = (function () {
     // ---------- normais, cores e ossos por vértice ----------
     const nv = pos.length / 3;
     const P32 = new Float32Array(pos), nor = new Float32Array(nv * 3), regiao = new Uint8Array(nv), bone = new Float32Array(nv);
+    const NB = 14, PW = new Float32Array(nv * NB), cadeia = new Uint8Array(nv); // pesos por osso e cadeia (tronco, braço, perna)
     const B = BI();
     const segT = (p, a, b) => {
       const bx = b[0] - a[0], by = b[1] - a[1], bz = b[2] - a[2];
@@ -482,16 +483,100 @@ FF.Escultura = (function () {
         if (nome === 'calca' && t2 > 0.88 && t2 < 1.2) nome = 'barraCalca';
       }
       regiao[v] = RI[nome] != null ? RI[nome] : 0;
-      const wq = Math.round(Math.max(0, Math.min(1, w)) * 255);
-      bone[v] = B[b1] + 16 * B[b2] + 256 * wq;
+      const wc = Math.max(0, Math.min(1, w));
+      PW[v * NB + B[b1]] += 1 - wc;
+      PW[v * NB + B[b2]] += wc;
+      cadeia[v] = g === 'tronco' || g === 'pescoco' ? (z >= 0 ? 0 : 1) : (g.startsWith('braco') || g.startsWith('mao') ? 2 : 4) + (k === 'F' ? 0 : 1);
     }
+
+    // ---------- pesos suavizados pela malha ----------
+    // a borda entre grupos (tronco → coxa, ombro → braço) vira uma rampa de alguns vértices, em vez de
+    // um degrau que estica os triângulos quando o membro gira. Cada cadeia só aceita os próprios ossos.
+    const viz = Array.from({ length: nv }, () => []);
+    for (let t = 0; t < idx.length; t += 3)
+      for (let a = 0; a < 3; a++) {
+        const u = idx[t + a], w2 = idx[t + ((a + 1) % 3)];
+        viz[u].push(w2);
+        viz[w2].push(u);
+      }
+    const OB = (n) => B[n];
+    const aceita = [
+      [OB('torso'), OB('head'), OB('upF')], // tronco (lado da frente): a coxa não puxa a camisa (a rampa fica dentro da calça)
+      [OB('torso'), OB('head'), OB('upB')], // tronco (lado de trás)
+      [OB('torso'), OB('upF'), OB('loF'), OB('hdF')],
+      [OB('torso'), OB('upB'), OB('loB'), OB('hdB')],
+      [OB('torso'), OB('thF'), OB('shF'), OB('ftF')],
+      [OB('torso'), OB('thB'), OB('shB'), OB('ftB')],
+    ];
+    const ok = aceita.map((l) => {
+      const m = new Uint8Array(NB);
+      for (const b of l) m[b] = 1;
+      return m;
+    });
+    const tmp = new Float32Array(nv * NB);
+    for (let it = 0; it < 4; it++, yield) {
+      for (let v = 0; v < nv; v++) {
+        const vz = viz[v], o = v * NB, m = ok[cadeia[v]];
+        for (let b = 0; b < NB; b++) tmp[o + b] = PW[o + b] * 0.5;
+        if (!vz.length) {
+          for (let b = 0; b < NB; b++) tmp[o + b] = PW[o + b];
+          continue;
+        }
+        const kk = 0.5 / vz.length;
+        for (const u of vz) for (let b = 0; b < NB; b++) if (m[b]) tmp[o + b] += PW[u * NB + b] * kk;
+      }
+      PW.set(tmp);
+    }
+    // dois ossos mais fortes, renormalizados
+    let misturados = 0;
+    for (let v = 0; v < nv; v++) {
+      const o = v * NB;
+      let b1 = 0, b2 = 0, w1 = -1, w2 = -1;
+      for (let b = 0; b < NB; b++) {
+        const x = PW[o + b];
+        if (x > w1) {
+          b2 = b1;
+          w2 = w1;
+          b1 = b;
+          w1 = x;
+        } else if (x > w2) {
+          b2 = b;
+          w2 = x;
+        }
+      }
+      const soma = w1 + Math.max(0, w2) || 1;
+      const wq = Math.round((Math.max(0, w2) / soma) * 255);
+      bone[v] = b1 + 16 * b2 + 256 * wq;
+    }
+    // conferência: nenhum triângulo pode juntar braço com perna, ou a perna da frente com a de trás
+    const cad = (v) => {
+      const b = bone[v] % 16, b2 = Math.floor(bone[v] / 16) % 16;
+      return [b, b2];
+    };
+    const BRA = new Set(['upF', 'loF', 'hdF', 'upB', 'loB', 'hdB'].map(OB)), PF = new Set(['thF', 'shF', 'ftF'].map(OB)), PB = new Set(['thB', 'shB', 'ftB'].map(OB));
+    for (let t = 0; t < idx.length; t += 3) {
+      let br = false, pf = false, pb = false;
+      for (let a = 0; a < 3; a++)
+        for (const b of cad(idx[t + a])) {
+          if (BRA.has(b)) br = true;
+          if (PF.has(b)) pf = true;
+          if (PB.has(b)) pb = true;
+        }
+      if ((br && (pf || pb)) || (pf && pb)) misturados++;
+    }
+    if (misturados) console.warn('corpo esculpido de ' + id + ': ' + misturados + ' triângulos juntam braço e perna ou as duas pernas');
     const headTop = neck[1] + dm.neck + dm.head * 2;
     return {
-      J: R, pos: P32, nor, regiao, bone, idx: Uint32Array.from(idx), nv,
+      J: R, pos: P32, nor, regiao, bone, idx: Uint32Array.from(idx), nv, misturados,
       headTop, torsoLen: Math.hypot(neck[0] - hip[0], neck[1] - hip[1]), esculpido: true,
       zJogo: { sh: zA, el: zA, wr: zA, hp: zL, kn: zL, an: zL },
     };
   }
 
-  return { get, preparar, REPOUSO, limpar: () => (cache.clear(), formas.clear()) };
+  /** o corpo esculpido vai entrar para este personagem (pronto ou na fila) */
+  function planejado(id) {
+    const fm = formas.get(id);
+    return !FF.Escultura.off && fm != null;
+  }
+  return { get, preparar, planejado, REPOUSO, limpar: () => (cache.clear(), formas.clear()) };
 })();
