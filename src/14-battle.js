@@ -113,17 +113,24 @@ FF.Battle = (function () {
       const nv = ((f.x - c.x) / n) * (f.facing || 1); // velocidade para a frente (px por quadro)
       const acc = solto ? Math.max(-4, Math.min(4, nv - c.vx)) : 0;
       c.vx = nv;
-      c.v += -acc * 1.6 - c.d * 0.14 - c.v * 0.26;
+      c.v += -acc * 1.3 - c.d * 0.14 - c.v * 0.26;
       c.d += c.v;
     }
     c.x = f.x;
     c.t = agora;
+    let fac = 1;
     if (!solto) {
-      c.d *= 0.6; // entra num golpe: a mola some depressa, sem empurrar a pose da lógica
-      c.v *= 0.6;
-      return null;
+      // entrou num golpe: a mola some até o primeiro quadro ativo (sem estalo), e dali em diante a pose
+      // da lógica vai inteira (o membro que bate fica onde a hitbox está)
+      const m = f.state === 'attack' && !f.airborne && f.move;
+      const fr = Math.max(0, f.curFrame || 0);
+      if (!m || !(m.startup > 1) || fr >= m.startup - 1) {
+        c.d = c.v = 0;
+        return null;
+      }
+      fac = 1 - fr / (m.startup - 1);
     }
-    const d = Math.max(-10, Math.min(10, c.d));
+    const d = Math.max(-10, Math.min(10, c.d)) * fac;
     if (Math.abs(d) < 0.1) return null;
     return { lean: d, braco: d * 1.4, cotovelo: -d * 0.8 };
   }
