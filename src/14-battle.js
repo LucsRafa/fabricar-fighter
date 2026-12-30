@@ -66,6 +66,26 @@ FF.Battle = (function () {
     return k;
   }
 
+  // Cabeça com atraso (só visual, mesmo WeakMap fora da Battle): o ângulo da cabeça no mundo segue o
+  // do tronco por uma mola amortecida, então ela fica para trás num golpe ou numa pancada e assenta
+  // com um leve passar do ponto. Mexe só na cópia da pose que vai para o desenho: FF.Anim.pose,
+  // FF.Anim.joints e as poses dos golpes ficam iguais. O Cigarrão (modelo assado) fica de fora.
+  const CABECA = new WeakMap();
+  function cabecaViva(f, pose, agora) {
+    if (!pose || f.def == null || f.def.build === 'cigarro' || pose.rot) return pose;
+    const alvo = (pose.lean || 0) + (pose.head || 0) * 0.5; // ângulo da cabeça no mundo (graus)
+    let c = CABECA.get(f);
+    if (!c || agora < c.t || agora - c.t > 8) CABECA.set(f, (c = { t: agora, a: alvo, v: 0 }));
+    for (let i = c.t; i < agora; i++) {
+      c.v += (alvo - c.a) * 0.3 - c.v * 0.42;
+      c.a += c.v;
+    }
+    c.t = agora;
+    const atraso = Math.max(-22, Math.min(22, (c.a - alvo) * 2 * 0.7));
+    if (Math.abs(atraso) < 0.05) return pose;
+    return Object.assign({}, pose, { head: (pose.head || 0) + atraso });
+  }
+
   class Battle {
     constructor(opts) {
       // semente do sorteio da lógica: no online os dois PCs usam a mesma (fora dele, qualquer uma)
@@ -420,7 +440,7 @@ FF.Battle = (function () {
       ctx.scale(f.facing * dp.k, dp.k * (1 - (f.squash || 0)) * peso(f, this.time));
       if (alpha != null) ctx.globalAlpha = alpha;
       if (f.vanish) ctx.globalAlpha *= 1 - f.vanish;
-      const pose = FF.Anim.pose(f);
+      const pose = cabecaViva(f, FF.Anim.pose(f), this.time);
       const J = FF.Anim.drawBody(ctx, f, pose, f.flash > 0 && f.flash % 2 ? '#FFFFFF' : null);
       ctx.restore();
       // posição da brasa do cigarro (para soltar fumaça no mundo)
