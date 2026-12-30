@@ -90,10 +90,20 @@ FF.Escultura = (function () {
     if (fila.length === 1) setTimeout(proximo, 0);
   }
   // a forma sai aos poucos (fatias de poucos milissegundos entre um quadro e outro): nada trava
+  // Na luta, uma fatia curta por quadro (o resto do quadro é do jogo); fora dela, fatias de 5 ms seguidas.
   let atual = null;
+  const emLuta = () => {
+    const sc = FF.Scenes && FF.Scenes.current && FF.Scenes.current();
+    return !!(sc && sc.battle);
+  };
+  function segue() {
+    if (emLuta() && typeof requestAnimationFrame === 'function') requestAnimationFrame(proximo);
+    else setTimeout(proximo, 0);
+  }
   function proximo() {
     const t0 = performance.now();
-    while (fila.length && performance.now() - t0 < 5) {
+    const fatia = emLuta() ? 4 : 5;
+    while (fila.length && performance.now() - t0 < fatia) {
       const id = fila[0];
       try {
         if (!atual) atual = esculpir(id, FF.Chars[id]);
@@ -107,7 +117,16 @@ FF.Escultura = (function () {
       atual = null;
       fila.shift();
     }
-    if (fila.length) setTimeout(proximo, 0);
+    if (fila.length) segue();
+  }
+  /** quem está na tela passa à frente da fila (logo depois da forma que já está sendo feita) */
+  function adianta(id) {
+    const i = fila.indexOf(id);
+    const alvo = atual ? 1 : 0;
+    if (i > alvo) {
+      fila.splice(i, 1);
+      fila.splice(alvo, 0, id);
+    }
   }
   function get(id, c) {
     const def = FF.Chars[id];
@@ -117,6 +136,7 @@ FF.Escultura = (function () {
       agenda(id);
       return null;
     }
+    if (forma === 'fila') adianta(id);
     if (!forma || forma === 'fila') return null;
     const key = id + '|' + chaveCores(c);
     let sk = cache.get(key);
@@ -492,6 +512,7 @@ FF.Escultura = (function () {
     // ---------- pesos suavizados pela malha ----------
     // a borda entre grupos (tronco → coxa, ombro → braço) vira uma rampa de alguns vértices, em vez de
     // um degrau que estica os triângulos quando o membro gira. Cada cadeia só aceita os próprios ossos.
+    yield;
     const viz = Array.from({ length: nv }, () => []);
     for (let t = 0; t < idx.length; t += 3)
       for (let a = 0; a < 3; a++) {
@@ -516,6 +537,7 @@ FF.Escultura = (function () {
     const tmp = new Float32Array(nv * NB);
     for (let it = 0; it < 4; it++, yield) {
       for (let v = 0; v < nv; v++) {
+        if ((v & 2047) === 2047) yield;
         const vz = viz[v], o = v * NB, m = ok[cadeia[v]];
         for (let b = 0; b < NB; b++) tmp[o + b] = PW[o + b] * 0.5;
         if (!vz.length) {
@@ -530,6 +552,7 @@ FF.Escultura = (function () {
     // dois ossos mais fortes, renormalizados
     let misturados = 0;
     for (let v = 0; v < nv; v++) {
+      if ((v & 4095) === 4095) yield;
       const o = v * NB;
       let b1 = 0, b2 = 0, w1 = -1, w2 = -1;
       for (let b = 0; b < NB; b++) {
@@ -554,6 +577,7 @@ FF.Escultura = (function () {
       return [b, b2];
     };
     const BRA = new Set(['upF', 'loF', 'hdF', 'upB', 'loB', 'hdB'].map(OB)), PF = new Set(['thF', 'shF', 'ftF'].map(OB)), PB = new Set(['thB', 'shB', 'ftB'].map(OB));
+    yield;
     for (let t = 0; t < idx.length; t += 3) {
       let br = false, pf = false, pb = false;
       for (let a = 0; a < 3; a++)
