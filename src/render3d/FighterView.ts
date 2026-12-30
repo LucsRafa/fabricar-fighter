@@ -48,7 +48,7 @@ export function pushItems(batch: Batches, W: Mat, items: any[], skins: SkinPool,
       continue;
     }
     mul4(tmp, 0, W, it.m);
-    batch.push(it.mesh.key, tmp, it.col, it.a, it.shine, it.emit);
+    batch.push(it.mesh.key, tmp, it.col, it.a, it.shine, it.emit, it.pele);
   }
 }
 
@@ -76,6 +76,7 @@ export class SkinPool {
     g.setAttribute('normal', new THREE.BufferAttribute(sk.nor, 3));
     g.setAttribute('color', new THREE.BufferAttribute(sk.col, 3)); // cores do glTF já são lineares
     g.setAttribute('aBone', new THREE.BufferAttribute(sk.bone, 1));
+    if (sk.pele) g.setAttribute('aPele', new THREE.BufferAttribute(sk.pele, 1)); // pele do corpo esculpido (dispersão)
     g.setIndex(new THREE.BufferAttribute(sk.idx, 1));
     this.geo.set(sk, g);
     return g;

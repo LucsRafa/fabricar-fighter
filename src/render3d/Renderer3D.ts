@@ -29,6 +29,7 @@ import { AnimatedFighters } from './AnimatedFighter';
 import { Fx3D } from './Fx3D';
 import { cladiioItems } from './CladiioView';
 import { Realismo } from './Realismo';
+import { Ambiente } from './Ambiente';
 import { REAL, SHADER } from './materials';
 
 const L_ARENA = 0, L_FIGHT = 1, L_FLOOR = 2, L_FX = 3;
@@ -114,6 +115,7 @@ class Renderer3D {
   private wantBloom = false;
   private aquecer = 2; // quadros de bloom fora da tela antes de mostrar (ver o render com bloom)
   private real!: Realismo;
+  private amb!: Ambiente; // grama, névoa e fogo da arena (ver Ambiente.ts)
   private hemiBase = 2.1;
   private keyBase = 2.8;
   /** realismo ligado neste quadro (Configurações e desempenho) */
@@ -220,6 +222,7 @@ class Renderer3D {
     this.fx3d = new Fx3D(L_FX);
     s.add(this.fx3d.mesh);
     this.real = new Realismo(this.gl, s, { arena: L_ARENA, fight: L_FIGHT, floor: L_FLOOR, fx: L_FX });
+    this.amb = new Ambiente(s, { arena: L_ARENA, fight: L_FIGHT, floor: L_FLOOR, fx: L_FX });
     // camadas de tela inteira
     const quad = new THREE.PlaneGeometry(2, 2);
     const basic = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial(Object.assign({ transparent: true, depthTest: false, depthWrite: false, toneMapped: false }, o));
@@ -270,7 +273,10 @@ class Renderer3D {
       this.skins.reset();
       this.models.reset();
     }
-    if (B.arena) this.real.arena(B.arena.id);
+    if (B.arena) {
+      this.real.arena(B.arena.id);
+      this.amb.arena(B.arena.id);
+    }
     this.drew = false;
     this.ents.length = 0;
     this.nGlow = this.nBlob = this.nFx = 0;
@@ -439,9 +445,12 @@ class Renderer3D {
     const ga = ctx.globalAlpha == null ? 1 : ctx.globalAlpha;
     // modelo animado (Fase 2). Rolando como bola, o boneco de primitivas continua (não há clip disso).
     const bola = f.rolling || (f.state === 'attack' && f.move && f.move.ball);
-    const built = G.buildActor(f, p, { actor: A });
-    // com skin .glb (04c) equipada, a skin manda: fica no boneco de primitivas
-    if (!bola && !built.skinned && this.models.pronto(f.id) && this.models.draw(f, pl.W, A, flash, ga)) {
+    const built = G.buildActor(f, p, { actor: A, vivo: true });
+    // com skin .glb (04c) equipada, a skin manda: fica no boneco de primitivas. Com o corpo esculpido
+    // (pronto ou a caminho), o modelo animado só entra se for um modelo próprio que pede a vez (prefere)
+    const esc = built.esculpido || !!(ff.Escultura && ff.Escultura.planejado(f.id));
+    const skinGlb = built.skinned && !built.esculpido;
+    if (!bola && !skinGlb && (!esc || this.models.prefere(f.id)) && this.models.pronto(f.id) && !(esc && this.models.assado(f.id)) && this.models.draw(f, pl.W, A, flash, ga)) {
       // objetos na mão (notebook, celular, raquete, bolacha, caixa): as peças do buildActor, levadas até
       // a mão do modelo. No modelo assado a pose é a mesma das primitivas, então já batem.
       // no modelo assado a cabeça (rosto, expressões, cabelo) também vem das primitivas, no mesmo lugar
@@ -491,11 +500,11 @@ class Renderer3D {
     const pl = place(ctx, this.B);
     if (!pl || alpha <= 0.01) return;
     // modelo do Mixamo: o rastro de primitivas não combina com ele; o assado tem a mesma forma das primitivas
-    if (this.models.pronto(f.id) && !this.models.assado(f.id)) return;
+    if (this.models.carregado(f.id) && !this.models.assado(f.id)) return;
     const G = FF().GL, M = G.M;
     const facing = ctx.getTransform().a < 0 ? -1 : 1;
     const A = M.mul(M.mul(M.Ry(-G.yaw * facing), M.S(facing, 1, 1)), f.spinZ ? M.Rz(f.spinZ) : M.id());
-    const built = G.buildActor(f, p, { actor: A });
+    const built = G.buildActor(f, p, { actor: A, primitivas: true }); // rastro: peças soltas (o corpo esculpido é uma malha só)
     const c = this.rgb(col);
     for (const it of built.items) {
       if (it.sk) continue;
@@ -609,6 +618,7 @@ class Renderer3D {
     // realismo (Configurações): IBL, reflexo, partículas, feixes, relevo, verniz, HDR e desfoque
     const on = (this.realOn = sd.realismo !== false && !this.semRealismo);
     this.real.quadro(on, c, this.P, h, w, cena);
+    this.amb.quadro(on, c);
     const amb = on ? this.real.ambiente() : { tex: null, k: 0 };
     this.scene.environment = amb.tex;
     this.envK = amb.k * (1 + this.real.flash * 3);
@@ -619,6 +629,7 @@ class Renderer3D {
     for (const [rim, k] of [[this.arena.rim, REAL.arena], [this.fight.rim, REAL.fighter], [this.skins.rim, REAL.fighter]] as const) {
       rim.uRelevo!.value = on ? k.relevo : 0;
       rim.uVerniz!.value = on ? k.verniz : 0;
+      rim.uPele!.value = on && k === REAL.fighter ? 1 : 0;
     }
     this.models.relevo.uRelevo.value = on ? REAL.fighter.relevo : 0;
     // pós-processamento sempre ligado com o realismo: o emissivo vira HDR (passa de 1) e o bloom pega só ele
@@ -737,7 +748,7 @@ class Renderer3D {
     cam.layers.set(L_FIGHT);
     gl.render(this.scene, cam);
     // 6. faíscas e poeira por cima de tudo
-    if (this.nFx || this.real.frenteAtiva(this.realOn)) {
+    if (this.nFx || this.real.frenteAtiva(this.realOn) || this.amb.frenteAtiva(this.realOn)) {
       cam.layers.set(L_FX);
       gl.render(this.scene, cam);
     }

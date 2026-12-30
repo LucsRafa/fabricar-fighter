@@ -34,6 +34,8 @@
   if (FF.Skins) FF.Skins.preload(); // só as skins escolhidas no Visual; as outras carregam quando entram na luta
   FF.Input.attach(canvas);
   if (FF.Toque) FF.Toque.init();
+  // corpos esculpidos: saem aos poucos enquanto o jogador está no título e na seleção
+  if (FF.Escultura) setTimeout(() => FF.Escultura.preparar(Object.keys(FF.Chars)), 1500);
 
   let last = performance.now();
   let acc = 0;

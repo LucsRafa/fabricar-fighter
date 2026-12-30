@@ -68,7 +68,8 @@ function gravacoes(ff: any, id: string): Gravacao[] {
 /** monta a pose (no espaço do boneco, olhando para a direita) e devolve as peças */
 function pecas(ff: any, f: any): { itens: any[]; ordem: string[] } {
   const p = ff.Anim.pose(f);
-  const built = ff.GL.buildActor(f, p, { actor: ff.GL.M.id() });
+  // primitivas: o corpo esculpido é desenhado à parte (malha própria), o assado continua com as peças
+  const built = ff.GL.buildActor(f, p, { actor: ff.GL.M.id(), primitivas: true });
   // a cabeça (rosto e expressões) e os objetos na mão vêm sempre das primitivas, presos no mesmo lugar
   const itens = built.items.filter((it: any) => !it.sk && !it.rosto && !it.prop);
   const cont = new Map<string, number>();
