@@ -894,7 +894,8 @@ void main(){
       naCabeca = false;
     };
     // cabelo de cima balança (mola presa à cabeça); barba e costeletas ficam
-    const cab = vivo ? FF.Balanco.cabelo(f, headC[0], headC[1]) : null;
+    let cab = vivo ? FF.Balanco.cabelo(f, headC[0], headC[1]) : null;
+    if (cab && !(Number.isFinite(cab[0]) && Number.isFinite(cab[1]))) cab = null; // nunca some com o cabelo
     const sobe = (v, col) => {
       if (!cab || col !== c.hair || v[1] < 0.2) return v;
       const w = Math.min(1, (v[1] - 0.2) / 0.7) / r;

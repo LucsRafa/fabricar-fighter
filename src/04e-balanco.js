@@ -30,8 +30,11 @@ FF.Balanco = (function () {
     return n;
   }
   // ponto do boneco (x para a frente, y para cima) -> mundo (x da arena, y para baixo)
-  const mundo = (f, x, y) => [f.x + (f.facing || 1) * x, f.y - y];
-  const local = (f, X, Y) => [(X - f.x) * (f.facing || 1), f.y - Y];
+  // bonecos de menu (seleção, retratos) não têm x/y de luta: valem 0, senão tudo vira NaN e o cabelo some
+  const fx = (f) => (Number.isFinite(f.x) ? f.x : 0);
+  const fy = (f) => (Number.isFinite(f.y) ? f.y : 0);
+  const mundo = (f, x, y) => [fx(f) + (f.facing || 1) * x, fy(f) - y];
+  const local = (f, X, Y) => [(X - fx(f)) * (f.facing || 1), fy(f) - Y];
 
   /**
    * Deslocamento do topo do cabelo (no espaço do boneco, em unidades da cabeça × r) para a cabeça

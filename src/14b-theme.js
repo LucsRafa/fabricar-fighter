@@ -387,7 +387,16 @@ FF.Theme = (function () {
     }
     ctx.restore();
     if (opt.label != null) {
-      const size = opt.size || Math.round(h * 0.42);
+      let size = opt.size || Math.round(h * 0.42);
+      // rótulo longo encolhe para caber entre as pontas da placa (nunca estoura a moldura)
+      if (ctx.measureText) {
+        ctx.save();
+        ctx.font = `900 ${size}px ${FF.FONT_T}`;
+        const tw = ctx.measureText(String(opt.label).toUpperCase()).width + String(opt.label).length * 2;
+        ctx.restore();
+        const livre = w - h * 1.3;
+        if (tw > livre && livre > 0) size = Math.max(12, Math.floor((size * livre) / tw));
+      }
       const col = opt.color && focus < 0.5 ? opt.color : null;
       if (focus > 0.5) metalText(ctx, opt.label, x + w / 2, y + h / 2 + 2, size, { metal: 'fire', font: FF.FONT_T, spacing: 2 });
       else T(ctx, opt.label, x + w / 2, y + h / 2 + 2, { size, font: FF.FONT_T, weight: '700', color: col || C.bone, stroke: '#08060A', lw: 5 });
