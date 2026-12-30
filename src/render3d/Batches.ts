@@ -72,7 +72,8 @@ export class Batches {
   }
 
   // m: matriz final no mundo (coluna-maior), já calculada por quem chama em `tmp`
-  push(key: string, m: Mat, col: ArrayLike<number>, a: number, shine: number, emit: number): void {
+  // pele: rugosidade negativa no iParams (o shader usa o módulo e liga a dispersão subsuperficial)
+  push(key: string, m: Mat, col: ArrayLike<number>, a: number, shine: number, emit: number, pele?: boolean): void {
     const s = this.slot(key, a < 1);
     const i = s.n++;
     for (let k = 0; k < 16; k++) s.mat[i * 16 + k] = m[k];
@@ -80,7 +81,7 @@ export class Batches {
     s.col[i * 3] = c[0];
     s.col[i * 3 + 1] = c[1];
     s.col[i * 3 + 2] = c[2];
-    s.par[i * 3] = roughOf(shine);
+    s.par[i * 3] = pele ? -roughOf(shine) : roughOf(shine);
     s.par[i * 3 + 1] = Math.min(1, emit);
     s.par[i * 3 + 2] = a;
   }

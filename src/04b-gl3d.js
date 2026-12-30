@@ -436,9 +436,12 @@ void main(){
     const dm = def.dims;
     const c = Object.assign({}, def.colors, f.altColor ? def.alt : {}, f.colors || {});
     if (f.pump > 0) {
-      c.skin = FF.Anim.mixHex(c.skin, '#E0604A', f.pump * 0.45);
-      c.skinShade = FF.Anim.mixHex(c.skinShade, '#A8352A', f.pump * 0.45);
+      // em 6 tons: cada tom de pele é uma malha do corpo esculpido (cache pequeno)
+      const pq = Math.ceil(f.pump * 6) / 6;
+      c.skin = FF.Anim.mixHex(c.skin, '#E0604A', pq * 0.45);
+      c.skinShade = FF.Anim.mixHex(c.skinShade, '#A8352A', pq * 0.45);
     }
+    const peles = def.build === 'cigarro' ? null : [c.skin, c.skinShade];
     const J = FF.Anim.solve(dm, p);
     const ground = f.airborne || f.state === 'juggle' || f.state === 'thrown' ? FF.Anim.standHeight(f.id) : J.low;
     const items = [];
@@ -452,7 +455,7 @@ void main(){
     let pular = false; // corpo esculpido: as peças primitivas do corpo não entram (cabeça, acessórios e objetos sim)
     const put = (mesh, local, col, o) => {
       if (pular) return;
-      items.push({ mesh, m: M.mul(A, local), col: hexRGB(col), a: (o && o.a) || 1, shine: o && o.shine != null ? o.shine : 18, emit: (o && o.emit) || 0, prop: naMao, rosto: naCabeca });
+      items.push({ mesh, m: M.mul(A, local), col: hexRGB(col), a: (o && o.a) || 1, shine: o && o.shine != null ? o.shine : 18, emit: (o && o.emit) || 0, prop: naMao, rosto: naCabeca, pele: !!peles && (col === peles[0] || col === peles[1]) });
     };
     const ell = (v, sx, sy, sz, col, o, rot) => put(meshes.sphere, M.mul(M.mul(M.T(v[0], v[1], v[2]), rot || M.id()), M.S(sx, sy, sz)), col, o);
     // cápsula entre dois pontos

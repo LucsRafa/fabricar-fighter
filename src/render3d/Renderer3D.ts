@@ -626,6 +626,7 @@ class Renderer3D {
     for (const [rim, k] of [[this.arena.rim, REAL.arena], [this.fight.rim, REAL.fighter], [this.skins.rim, REAL.fighter]] as const) {
       rim.uRelevo!.value = on ? k.relevo : 0;
       rim.uVerniz!.value = on ? k.verniz : 0;
+      rim.uPele!.value = on && k === REAL.fighter ? 1 : 0;
     }
     this.models.relevo.uRelevo.value = on ? REAL.fighter.relevo : 0;
     // pós-processamento sempre ligado com o realismo: o emissivo vira HDR (passa de 1) e o bloom pega só ele

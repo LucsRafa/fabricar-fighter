@@ -25,6 +25,8 @@ export interface RimUniforms {
   uEmitBoost?: { value: number };
   /** 1 = relevo preso à peça (lutadores), 0 = preso ao mundo (arena) */
   uRelLocal?: { value: number };
+  /** dispersão subsuperficial na pele (0 desliga; liga com o realismo) */
+  uPele?: { value: number };
 }
 
 // ruído de valor 3D com derivadas analíticas (valor em x, gradiente em yzw)
@@ -118,6 +120,24 @@ const RIM_FRAG = `
     outgoingLight += warm * uRimW + cool * uRimC;
   }`;
 
+// dispersão subsuperficial (pele): a luz principal entra além do terminador com tom de sangue
+// (wrap lighting) e as bordas finas contra a luz brilham (orelha, nariz, dedos). Aproximação de
+// shader, não transporte de luz de verdade. FFPELE: 1 na pele, 0 no resto.
+const PELE_FRAG = `
+#if NUM_DIR_LIGHTS > 0
+  {
+    float ffPl = ( FFPELE ) * uPele;
+    if ( ffPl > 0.0 ) {
+      vec3 ffL = directionalLights[ 0 ].direction;
+      vec3 ffV = normalize( vViewPosition );
+      float ffNdl = dot( normal, ffL );
+      float ffWrap = clamp( ( ffNdl + 0.5 ) / 1.5, 0.0, 1.0 ) - clamp( ffNdl, 0.0, 1.0 );
+      float ffTr = pow( clamp( dot( ffV, - ffL ), 0.0, 1.0 ), 3.0 ) * pow( 1.0 - abs( dot( normal, ffV ) ), 2.0 );
+      outgoingLight += diffuseColor.rgb * vec3( 1.0, 0.36, 0.22 ) * directionalLights[ 0 ].color * ( ffWrap * 0.42 + ffTr * 0.5 ) * ffPl * RECIPROCAL_PI;
+    }
+  }
+#endif`;
+
 // skins: aBone = osso1 + 16·osso2 + 256·peso (0–255) do osso2. Dois ossos por vértice (corpo esculpido);
 // as skins .glb de um osso só têm peso 0 e continuam iguais.
 const SKIN_BM = 'float fa = aBone + 0.5; float fwq = floor(fa / 256.0); float fr = fa - fwq * 256.0; float fb2 = floor(fr / 16.0); float fb1 = floor(fr - fb2 * 16.0); float fw = fwq / 255.0; mat4 BM = uB[int(fb1)] * (1.0 - fw) + uB[int(fb2)] * fw;';
@@ -135,7 +155,7 @@ export function patch(mat: THREE.MeshStandardMaterial, rim: RimUniforms, opts: {
     const real = SHADER.real;
     Object.assign(sh.uniforms, rim);
     // uniformes do realismo: os da peça (rim) ou zerados
-    for (const [k, v] of [['uRelevo', 0], ['uRelFreq', 0.05], ['uVerniz', 0], ['uEmitBoost', 1], ['uRelLocal', 1]] as const) if (!sh.uniforms[k]) sh.uniforms[k] = { value: v };
+    for (const [k, v] of [['uRelevo', 0], ['uRelFreq', 0.05], ['uVerniz', 0], ['uEmitBoost', 1], ['uRelLocal', 1], ['uPele', 0]] as const) if (!sh.uniforms[k]) sh.uniforms[k] = { value: v };
     if (opts.skinned) Object.assign(sh.uniforms, opts.skinned);
     let vs = sh.vertexShader;
     let fs = sh.fragmentShader;
@@ -143,26 +163,28 @@ export function patch(mat: THREE.MeshStandardMaterial, rim: RimUniforms, opts: {
       vs = vs.replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute vec3 iParams;\nvarying vec3 vParams;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvParams = iParams;');
       fs = fs
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a *= vParams.z;')
-        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vParams.x;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = abs( vParams.x );')
         .replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb * mix( 1.0, uEmitBoost, smoothstep( 0.9, 0.99, vParams.y ) ), vParams.y );\n#include <opaque_fragment>');
       fs = 'varying vec3 vParams;\n' + fs;
     }
     if (opts.skinned) {
       vs = vs
-        .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float aBone;\nuniform mat4 uB[14];')
+        .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float aBone;\nattribute float aPele;\nvarying float vPele;\nuniform mat4 uB[14];')
+        .replace('#include <color_vertex>', '#include <color_vertex>\nvPele = aPele;')
         .replace('#include <beginnormal_vertex>', SKIN_BM + '\nvec3 objectNormal = ( BM * vec4( normal, 0.0 ) ).xyz;')
         .replace('#include <begin_vertex>', 'vec3 transformed = ( BM * vec4( position, 1.0 ) ).xyz;');
       fs = fs.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb * mix( 1.0, uEmitBoost, smoothstep( 0.9, 0.99, uEmit ) ), uEmit );\n#include <opaque_fragment>');
-      fs = 'uniform float uEmit;\n' + fs;
+      fs = 'uniform float uEmit;\nvarying float vPele;\n' + fs;
     }
     fs = fs.replace('#include <normal_fragment_begin>', NORMAL_BEGIN).replace('#include <opaque_fragment>', RIM_FRAG + '\n#include <opaque_fragment>');
     if (real) {
+      if (opts.instanced || opts.skinned) fs = fs.replace('#include <opaque_fragment>', PELE_FRAG.replace('FFPELE', opts.instanced ? 'step( vParams.x, -1e-4 )' : 'vPele') + '\n#include <opaque_fragment>');
       fs = fs
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + RELEVO)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + VERNIZ);
       // a variação de rugosidade vem depois da rugosidade por instância (que também substitui roughnessmap_fragment)
       fs = fs.replace('#include <metalnessmap_fragment>', ROUGH_VAR + '\n#include <metalnessmap_fragment>');
-      fs = 'uniform vec3 uRimW;\nuniform vec3 uRimC;\nuniform float uRimK;\n' + NOISE + fs;
+      fs = 'uniform vec3 uRimW;\nuniform vec3 uRimC;\nuniform float uRimK;\nuniform float uPele;\n' + NOISE + fs;
       // peça presa aos ossos: o relevo segue a pose de repouso (position), não a posição já deformada
       const wpos = opts.skinned ? WPOS.replace('transformed * ffS', 'position') : WPOS;
       vs = vs.replace('#include <common>', '#include <common>\nuniform float uRelLocal;\nvarying vec3 vWPos;\nvarying vec3 vRelPos;').replace('#include <project_vertex>', '#include <project_vertex>\n' + wpos);
@@ -196,7 +218,7 @@ export const REAL = {
 
 export function rimUniforms(kind: Kind): RimUniforms {
   const r = REAL[kind];
-  const extra = { uRelevo: { value: r.relevo }, uRelFreq: { value: r.freq }, uVerniz: { value: r.verniz }, uEmitBoost: { value: 1 }, uRelLocal: { value: kind === 'fighter' ? 1 : 0 } };
+  const extra = { uRelevo: { value: r.relevo }, uRelFreq: { value: r.freq }, uVerniz: { value: r.verniz }, uEmitBoost: { value: 1 }, uRelLocal: { value: kind === 'fighter' ? 1 : 0 }, uPele: { value: 0 } };
   if (kind === 'fighter') return Object.assign({ uRimW: { value: new THREE.Color(1.0, 0.34, 0.07).multiplyScalar(0.9) }, uRimC: { value: new THREE.Color(0.07, 0.17, 0.69).multiplyScalar(0.55) }, uRimK: { value: 1 } }, extra);
   return Object.assign({ uRimW: { value: new THREE.Color(0.012, 0.009, 0.04) }, uRimC: { value: new THREE.Color(0.012, 0.009, 0.04) }, uRimK: { value: 0.65 } }, extra);
 }

@@ -120,7 +120,11 @@ FF.Escultura = (function () {
     if (!forma || forma === 'fila') return null;
     const key = id + '|' + chaveCores(c);
     let sk = cache.get(key);
-    if (!sk) cache.set(key, (sk = colorir(forma, def, c)));
+    if (!sk) {
+      // poucas roupas por vez: as mais antigas saem (a placa solta a malha na troca de luta)
+      if (cache.size >= 48) cache.delete(cache.keys().next().value);
+      cache.set(key, (sk = colorir(forma, def, c)));
+    }
     return sk;
   }
   /** já pede a forma (tela de seleção, versus): a luta começa com o corpo pronto */
@@ -151,8 +155,11 @@ FF.Escultura = (function () {
       col[v * 3 + 1] = lin(s3[1]);
       col[v * 3 + 2] = lin(s3[2]);
     }
+    // pele (dispersão subsuperficial no Three.js): regiões que saem na cor da pele
+    const pele = new Float32Array(nv), ePele = REGIOES.map((n) => (hex[n] === c.skin ? 1 : 0));
+    for (let v = 0; v < nv; v++) pele[v] = ePele[forma.regiao[v]];
     // mesma forma (posições, normais, ossos, índices), cores próprias: cada roupa é uma malha na placa
-    return Object.assign({}, forma, { col, colSRGB: colS, gl: undefined });
+    return Object.assign({}, forma, { col, colSRGB: colS, pele, gl: undefined });
   }
 
   function* esculpir(id, def) {
