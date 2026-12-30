@@ -26,7 +26,9 @@ Para gerar de novo, depois de mudar uma pose ou uma peça:
 
 Funciona para qualquer personagem: troque o id. Os estados gravados estão em `src/render3d/anim/estados.ts`.
 
-Um modelo feito no Mixamo, seguindo os passos abaixo, substitui o assado sem mudar código. Os papéis (`parado`, `socoForte`...) continuam valendo, e os nomes `estado:*`/`golpe:*` são opcionais.
+Com o corpo esculpido (`src/04d-escultura.js`, ligado por padrão), o assado deixa de ser usado: o corpo esculpido é desenhado no lugar das primitivas e o `.glb.gz` nem é baixado. Ele continua valendo como reserva quando o corpo esculpido está desligado (`FF.Escultura.off = true`) e para o Cigarrão, que não é esculpido.
+
+Um modelo feito no Mixamo, seguindo os passos abaixo, substitui o assado e o corpo esculpido. Para isso, a entrada dele em `src/render3d/anim/` (o `ModeloDef`) precisa de `prefere: true`: sem isso, o corpo esculpido vence e o modelo nem é baixado. Os papéis (`parado`, `socoForte`...) continuam valendo, e os nomes `estado:*`/`golpe:*` são opcionais.
 
 ## 1. O modelo
 
