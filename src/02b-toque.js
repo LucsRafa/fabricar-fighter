@@ -105,6 +105,22 @@ FF.Toque = (function () {
     nub.className = 'nub';
     dpad.appendChild(nub);
     let dono = null;
+    // código secreto no toque: uma volta inteira no analógico, sem soltar, na seleção libera o Lucas
+    // (o mesmo que L U C no teclado ou ◯ + △ no controle)
+    let giro = 0, angAnt = null;
+    const confereGiro = (ang) => {
+      if (angAnt != null) {
+        let d = ang - angAnt;
+        if (d > Math.PI) d -= Math.PI * 2;
+        if (d < -Math.PI) d += Math.PI * 2;
+        giro += d;
+      }
+      angAnt = ang;
+      if (Math.abs(giro) < Math.PI * 2) return;
+      giro = 0;
+      const cena = FF.Scenes && FF.Scenes.current && FF.Scenes.current();
+      if (cena && FF.Scenes.Select && cena instanceof FF.Scenes.Select && cena.revealSecret) cena.revealSecret();
+    };
     const mover = (e) => {
       const r = dpad.getBoundingClientRect();
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -115,10 +131,11 @@ FF.Toque = (function () {
       const quer = [];
       if (len > 0.28) {
         const ang = Math.atan2(dy, dx); // 0 = direita, +y = baixo
+        confereGiro(ang);
         const s = Math.round(ang / (Math.PI / 4)); // 8 setores
         const set = { 0: ['right'], 1: ['right', 'down'], 2: ['down'], 3: ['left', 'down'], 4: ['left'], '-4': ['left'], '-3': ['left', 'up'], '-2': ['up'], '-1': ['right', 'up'] }[s] || [];
         for (const a of set) quer.push(codigo(a));
-      }
+      } else angAnt = null; // passou pelo centro: não conta como giro
       for (const c of dirCodigos) if (!quer.includes(c)) solta(c);
       for (const c of quer) if (!dirCodigos.includes(c)) aperta(c);
       dirCodigos = quer;
@@ -127,6 +144,8 @@ FF.Toque = (function () {
       for (const c of dirCodigos) solta(c);
       dirCodigos = [];
       dono = null;
+      giro = 0;
+      angAnt = null;
       nub.style.transform = '';
     };
     dpad.addEventListener('pointerdown', (e) => {

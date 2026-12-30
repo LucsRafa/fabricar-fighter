@@ -325,7 +325,7 @@ FF.Scenes = (function () {
     this.padBack = null; // "voltar" do controle esperando (◯ pode ser metade do ◯ + △)
     this.revealT = 0;
   };
-  // código secreto: L U C no teclado ou ◯ + △ (B + Y) no controle revela o Lucas (ADM)
+  // código secreto: L U C no teclado, ◯ + △ (B + Y) no controle ou uma volta no analógico de toque (02b-toque) revela o Lucas (ADM)
   S.Select.prototype.secretFilter = function (ev) {
     let out = [];
     let swallowU = false;
