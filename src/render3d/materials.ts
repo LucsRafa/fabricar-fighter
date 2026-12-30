@@ -118,6 +118,10 @@ const RIM_FRAG = `
     outgoingLight += warm * uRimW + cool * uRimC;
   }`;
 
+// skins: aBone = osso1 + 16·osso2 + 256·peso (0–255) do osso2. Dois ossos por vértice (corpo esculpido);
+// as skins .glb de um osso só têm peso 0 e continuam iguais.
+const SKIN_BM = 'float fa = aBone + 0.5; float fwq = floor(fa / 256.0); float fr = fa - fwq * 256.0; float fb2 = floor(fr / 16.0); float fb1 = floor(fr - fb2 * 16.0); float fw = fwq / 255.0; mat4 BM = uB[int(fb1)] * (1.0 - fw) + uB[int(fb2)] * fw;';
+
 // patch: instanced = InstancedMesh com iParams; skinned = malha .glb presa a 14 ossos (uB)
 /**
  * Shaders do realismo ligados. Uma placa/driver que não compila o shader completo deixa a luta sem
@@ -146,8 +150,8 @@ export function patch(mat: THREE.MeshStandardMaterial, rim: RimUniforms, opts: {
     if (opts.skinned) {
       vs = vs
         .replace('#include <color_pars_vertex>', '#include <color_pars_vertex>\nattribute float aBone;\nuniform mat4 uB[14];')
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = ( uB[ int( aBone + 0.5 ) ] * vec4( normal, 0.0 ) ).xyz;')
-        .replace('#include <begin_vertex>', 'vec3 transformed = ( uB[ int( aBone + 0.5 ) ] * vec4( position, 1.0 ) ).xyz;');
+        .replace('#include <beginnormal_vertex>', SKIN_BM + '\nvec3 objectNormal = ( BM * vec4( normal, 0.0 ) ).xyz;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = ( BM * vec4( position, 1.0 ) ).xyz;');
       fs = fs.replace('#include <opaque_fragment>', 'outgoingLight = mix( outgoingLight, diffuseColor.rgb * mix( 1.0, uEmitBoost, smoothstep( 0.9, 0.99, uEmit ) ), uEmit );\n#include <opaque_fragment>');
       fs = 'uniform float uEmit;\n' + fs;
     }
@@ -178,9 +182,9 @@ export function skinnedDepth(uB: { value: unknown }): THREE.MeshDepthMaterial {
     sh.uniforms.uB = uB as THREE.IUniform;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aBone;\nuniform mat4 uB[14];')
-      .replace('#include <begin_vertex>', 'vec3 transformed = ( uB[ int( aBone + 0.5 ) ] * vec4( position, 1.0 ) ).xyz;');
+      .replace('#include <begin_vertex>', SKIN_BM + '\nvec3 transformed = ( BM * vec4( position, 1.0 ) ).xyz;');
   };
-  m.customProgramCacheKey = () => 'ff-skin-depth';
+  m.customProgramCacheKey = () => 'ff-skin-depth2';
   return m;
 }
 

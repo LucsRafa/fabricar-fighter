@@ -495,7 +495,7 @@ class Renderer3D {
     const G = FF().GL, M = G.M;
     const facing = ctx.getTransform().a < 0 ? -1 : 1;
     const A = M.mul(M.mul(M.Ry(-G.yaw * facing), M.S(facing, 1, 1)), f.spinZ ? M.Rz(f.spinZ) : M.id());
-    const built = G.buildActor(f, p, { actor: A });
+    const built = G.buildActor(f, p, { actor: A, primitivas: true }); // rastro: peças soltas (o corpo esculpido é uma malha só)
     const c = this.rgb(col);
     for (const it of built.items) {
       if (it.sk) continue;

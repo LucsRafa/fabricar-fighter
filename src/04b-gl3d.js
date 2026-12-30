@@ -65,7 +65,8 @@ uniform float uSkin; uniform mat4 uB[14];
 varying vec3 vN; varying vec3 vC;
 void main(){
   vec4 p = vec4(aPos, 1.0); vec3 n = aNor;
-  if (uSkin > 0.5) { int b = int(aBone + 0.5); p = uB[b] * p; n = (uB[b] * vec4(n, 0.0)).xyz; }
+  // aBone = osso1 + 16·osso2 + 256·peso (0–255) do osso2: dois ossos por vértice (skin de 1 osso: só osso1)
+  if (uSkin > 0.5) { float fa = aBone + 0.5; float fwq = floor(fa / 256.0); float fr = fa - fwq * 256.0; float fb2 = floor(fr / 16.0); float fb1 = floor(fr - fb2 * 16.0); float fw = fwq / 255.0; mat4 BM = uB[int(fb1)] * (1.0 - fw) + uB[int(fb2)] * fw; p = BM * p; n = (BM * vec4(n, 0.0)).xyz; }
   vC = aCol;
   vN = normalize(uN * n); gl_Position = uP * (uM * p);
 }`;
@@ -148,7 +149,7 @@ void main(){
     for (let i = 0; i < sk.nv; i++) {
       data.set(sk.pos.subarray(i * 3, i * 3 + 3), i * 10);
       data.set(sk.nor.subarray(i * 3, i * 3 + 3), i * 10 + 3);
-      data.set(sk.col.subarray(i * 3, i * 3 + 3), i * 10 + 6);
+      data.set((sk.colSRGB || sk.col).subarray(i * 3, i * 3 + 3), i * 10 + 6); // o FF.GL pinta em sRGB; o Three.js usa sk.col (linear)
       data[i * 10 + 9] = sk.bone[i];
     }
     const vbo = gl.createBuffer();
@@ -397,23 +398,26 @@ void main(){
     const sTorso = dm.torso / (sk.torsoLen || 1);
     const sHead = (dm.neck + dm.head * 2) / Math.max(0.1, sk.headTop - R.neck[1]);
     const s = Math.min(sTorso, sHead * 1.15);
-    const at = (q, rest) => P3(q, rest[2] * s); // juntas dos membros mantêm a largura do próprio modelo
+    // juntas dos membros mantêm a largura do próprio modelo; o corpo esculpido diz a profundidade da luta
+    // (no repouso dele os membros ficam afastados para a malha não ter buracos)
+    const zj = sk.zJogo;
+    const at = (q, rest, nome) => P3(q, zj && nome ? Math.sign(rest[2]) * zj[nome] : rest[2] * s);
     const hip3 = P3(J.hip, 0), neck3 = P3(J.neck, 0), head3 = P3(J.head, 0);
     const mats = {};
     mats.torso = boneMat(R.pelvis, R.neck, hip3, neck3, s, true);
     mats.head = boneMat(R.neck, R.head, neck3, head3, s, false);
     const side = (k, sh, el, hd, hp, kn, ft, ang) => {
-      mats['up' + k] = boneMat(R['sh' + k], R['el' + k], at(sh, R['sh' + k]), at(el, R['el' + k]), s, true);
-      mats['lo' + k] = boneMat(R['el' + k], R['wr' + k], at(el, R['el' + k]), at(hd, R['wr' + k]), s, true);
-      const w1 = at(hd, R['wr' + k]), e1 = at(el, R['el' + k]);
+      mats['up' + k] = boneMat(R['sh' + k], R['el' + k], at(sh, R['sh' + k], 'sh'), at(el, R['el' + k], 'el'), s, true);
+      mats['lo' + k] = boneMat(R['el' + k], R['wr' + k], at(el, R['el' + k], 'el'), at(hd, R['wr' + k], 'wr'), s, true);
+      const w1 = at(hd, R['wr' + k], 'wr'), e1 = at(el, R['el' + k], 'el');
       const w0 = R['wr' + k], e0 = R['el' + k];
       // pulso do modelo -> ponta do antebraço atual, na direção do antebraço, sem esticar
       mats['hd' + k] = boneMat(w0, [2 * w0[0] - e0[0], 2 * w0[1] - e0[1], 2 * w0[2] - e0[2]], w1, [2 * w1[0] - e1[0], 2 * w1[1] - e1[1], 2 * w1[2] - e1[2]], s, false);
-      mats['th' + k] = boneMat(R['hp' + k], R['kn' + k], at(hp, R['hp' + k]), at(kn, R['kn' + k]), s, true);
-      mats['sh' + k] = boneMat(R['kn' + k], R['an' + k], at(kn, R['kn' + k]), at(ft, R['an' + k]), s, true);
+      mats['th' + k] = boneMat(R['hp' + k], R['kn' + k], at(hp, R['hp' + k], 'hp'), at(kn, R['kn' + k], 'kn'), s, true);
+      mats['sh' + k] = boneMat(R['kn' + k], R['an' + k], at(kn, R['kn' + k], 'kn'), at(ft, R['an' + k], 'an'), s, true);
       // pé: aponta para onde o pé do esqueleto aponta
       const fa = ((ang + 90) * Math.PI) / 180;
-      const a1 = at(ft, R['an' + k]);
+      const a1 = at(ft, R['an' + k], 'an');
       const an = R['an' + k];
       mats['ft' + k] = boneMat(an, [an[0] + 0.3, an[1], an[2]], a1, [a1[0] + Math.sin(fa), a1[1] - Math.cos(fa), a1[2]], s, false);
     };
@@ -443,7 +447,9 @@ void main(){
     // peças de objetos de cena e da cabeça: o render3d as desenha junto com um modelo animado
     // (objetos na mão; a cabeça traz o rosto, que muda com a expressão)
     let naMao = false, naCabeca = false;
+    let pular = false; // corpo esculpido: as peças primitivas do corpo não entram (cabeça, acessórios e objetos sim)
     const put = (mesh, local, col, o) => {
+      if (pular) return;
       items.push({ mesh, m: M.mul(A, local), col: hexRGB(col), a: (o && o.a) || 1, shine: o && o.shine != null ? o.shine : 18, emit: (o && o.emit) || 0, prop: naMao, rosto: naCabeca });
     };
     const ell = (v, sx, sy, sz, col, o, rot) => put(meshes.sphere, M.mul(M.mul(M.T(v[0], v[1], v[2]), rot || M.id()), M.S(sx, sy, sz)), col, o);
@@ -677,6 +683,10 @@ void main(){
     const foreFront = isM || def.sleeves !== 'long' ? c.skin : c.main;
     const foreBack = isM || def.sleeves !== 'long' ? c.skinShade : c.shade;
 
+    // corpo esculpido (malha contínua presa ao esqueleto): substitui pernas, braços, tronco e pescoço
+    const corpo = FF.Escultura && !FF.Escultura.off && !opts.primitivas ? FF.Escultura.get(f.id, c) : null;
+    if (corpo) items.push(buildSkinned(corpo, f, J, P3, dm, A, ground).item);
+
     // pernas
     const leg = (h, k, ft, ang, z, colP, hemCol) => {
       const H3 = P3(h, z), K3 = P3(k, z), F3 = P3(ft, z);
@@ -697,6 +707,7 @@ void main(){
       put(meshes.sphere, M.mul(M.mul(base, M.T(-len * 0.46, 0, 0)), M.S(len * 0.14, sw * 0.32, sw * 0.47)), c.shoe, { shine: 30 });
       put(meshes.box, M.mul(M.mul(base, M.T(len * 0.06, sw * 0.31, 0)), M.S(len * 0.46, 3, sw * 0.42)), '#F3F6FF', { shine: 8 });
     };
+    pular = !!corpo;
     leg(J.hb, J.bk, J.bf, J.ang.bf, -zL, c.pantsShade, FF.Anim.mixHex(c.pantsShade, '#000000', 0.25));
     // braço de trás
     const arm = (s, e, h, z, upCol, foreCol, handCol, cuffCol) => {
@@ -761,6 +772,7 @@ void main(){
     const headC = P3(J.head, 0);
     const neckR = { andinho: 9, marcelao: 19, jailson: 8, cigarrao: 12, marcus: 12, tom: 10, rodolfo: 14, ed: 12, lucas: 11 }[f.id] || 10;
     capsule(neck3, [headC[0] + (neck3[0] - headC[0]) * 0.4, headC[1] + (neck3[1] - headC[1]) * 0.4, 0], neckR, c.skin, { shine: 16 });
+    pular = false;
     // acessórios do tronco
     if (f.id === 'andinho') {
       // capuz e fone dourado no pescoço
@@ -822,7 +834,9 @@ void main(){
       capsule([neck3[0] + 6, neck3[1] - 4, chestR * tDepth * 0.4], [bp[0] + chestR * 0.72, bp[1] + 12, chestR * tDepth * 0.5], 2, '#E8323C');
     }
     // perna da frente
+    pular = !!corpo;
     leg(J.hf, J.fk, J.ff, J.ang.ff, zL, c.pants, c.pantsShade);
+    pular = false;
 
     // ---- cabeça ----
     const hang = (J.ang.sp - (J.ang.head || 0) * 0.5 - 180) * (Math.PI / 180);
@@ -994,10 +1008,12 @@ void main(){
     }
 
     // braço da frente (por cima do corpo)
+    pular = !!corpo;
     arm(J.sf, J.fe, J.fh, zA, sleeveUpper, foreFront, c.skin, c.shade);
+    pular = false;
 
     props(zA);
-    return { items, J: Object.assign(J, { ground }), ground, chest: along(0.5, chestR * 0.2), chestR, tDepth, badge: f.id === 'jailson' ? along(0.58) : null };
+    return { items, J: Object.assign(J, { ground }), ground, chest: along(0.5, chestR * 0.2), chestR, tDepth, badge: f.id === 'jailson' ? along(0.58) : null, skinned: !!corpo, esculpido: !!corpo };
   }
 
   function ensureSize(w, h) {
@@ -1148,7 +1164,7 @@ void main(){
   }
   // estampas do peito (no espaço do boneco): o texto é desenhado no 2D por cima
   function decals(f, built) {
-    if (built.ball || built.skinned) return [];
+    if (built.ball || (built.skinned && !built.esculpido)) return []; // skin .glb: outro peito; o esculpido tem o mesmo
     const out = [];
     const front = [built.chest[0] + built.chestR * 0.25, built.chest[1], built.chestR * built.tDepth * 0.95];
     if (f.id === 'andinho') out.push({ txt: '</>', v: front, size: 20, col: '#5FE0D2' });
