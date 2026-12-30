@@ -203,7 +203,7 @@ FF.Escultura = (function () {
     const camisa = isM ? 'pele' : 'camisa';
 
     // quadril e bermuda/calça
-    add('tronco', 'calca', (x, y, z) => ellipsoid(x, y, z, at(0.02), [dm.hipW * 0.62 + tw * 0.25, tw * 0.62, dm.hipW * 0.5 + tw * 0.35]), 12);
+    add('tronco', 'calca', (x, y, z) => ellipsoid(x, y, z, at(0.02, -tw * 0.08), [dm.hipW * 0.42 + tw * 0.22, tw * 0.58, dm.hipW * 0.5 + tw * 0.35]), 12);
     // glúteos
     for (const s of [1, -1]) add('tronco', 'calca', (x, y, z) => ellipsoid(x, y, z, at(-0.02, -tw * 0.32, s * zL * 0.9), [tw * 0.5, tw * 0.55, tw * 0.55]), 10);
     // cintura → peito (tronco afunilado e achatado)
@@ -252,12 +252,13 @@ FF.Escultura = (function () {
       add('perna' + k, 'calca', (x, y, z) => ellipsoid(x, y, z, lerp(H, K, 0.4).map((v, i) => v + (i === 0 ? rt * 0.18 : 0)), [rt * 0.92, (dm.thigh / 2) * 0.7, rt * 0.95]), 8);
       add('perna' + k, 'calca', (x, y, z) => roundCone(x, y, z, K, A, rs * 0.92, rs * 0.7), 8);
       add('perna' + k, 'calca', (x, y, z) => ellipsoid(x, y, z, lerp(K, A, 0.3).map((v, i) => v - (i === 0 ? rs * 0.22 : 0)), [rs * 0.86, (dm.shin / 2) * 0.5, rs * 0.86]), 7);
-      // tênis: corpo, bico e calcanhar, com a sola mais larga
+      // tênis: do calcanhar ao bico, arredondado em cima e com a sola reta embaixo
       const len = isM ? 50 : 42;
-      const C = [A[0] + len * 0.3, A[1] - sw * 0.2, A[2]];
-      add('pe' + k, 'tenis', (x, y, z) => roundBox(x, y, z, C, [1, 0], [len * 0.42, sw * 0.24, sw * 0.42], sw * 0.12), 6);
-      add('pe' + k, 'tenis', (x, y, z) => ellipsoid(x, y, z, [C[0] + len * 0.36, C[1] + sw * 0.02, C[2]], [len * 0.24, sw * 0.3, sw * 0.47]), 6);
-      add('pe' + k, 'sola', (x, y, z) => roundBox(x, y, z, [C[0] + 1, C[1] - sw * 0.3, C[2]], [1, 0], [len * 0.52, sw * 0.07, sw * 0.5], 2), 3);
+      const solo = A[1] - sw * 0.42;
+      const calc = [A[0] - sw * 0.05, solo + sw * 0.5, A[2]], bico = [A[0] + len * 0.78, solo + sw * 0.36, A[2]];
+      add('pe' + k, 'tenis', (x, y, z) => Math.max(roundCone(x, y, z, calc, bico, sw * 0.52, sw * 0.38), solo + sw * 0.04 - y), 6);
+      add('pe' + k, 'tenis', (x, y, z) => ellipsoid(x, y, z, [A[0] + sw * 0.1, A[1] - sw * 0.05, A[2]], [sw * 0.42, sw * 0.42, sw * 0.4]), 6);
+      add('pe' + k, 'sola', (x, y, z) => roundBox(x, y, z, [(calc[0] + bico[0]) / 2, solo + sw * 0.1, A[2]], [1, 0], [(bico[0] - calc[0]) / 2 + sw * 0.22, sw * 0.1, sw * 0.44], 3), 6);
     }
 
     // ---------- grade ----------
@@ -469,7 +470,7 @@ FF.Escultura = (function () {
         } else {
           b1 = 'sh' + k;
           b2 = 'ft' + k;
-          w = g.startsWith('pe') ? Math.max(0.6, ss(A[1] + 4, A[1] - sw * 0.35, y)) : ss(1.82, 2.02, T);
+          w = g.startsWith('pe') ? ss(A[1] + sw * 0.5, A[1] + sw * 0.1, y) : ss(1.82, 2.02, T); // tênis inteiro no pé; só o tornozelo mistura
         }
         if (nome === 'calca' && t2 > 0.88 && t2 < 1.2) nome = 'barraCalca';
       }

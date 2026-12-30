@@ -76,7 +76,7 @@ FF.Arena = (function () {
         { a0: 330, a1: 366, id: 'fenda', name: 'FENDA DE DADOS', text: 'CAIU NA FENDA DE DADOS!', dmg: 18, color: '#FF9A3D', fx: 'steam' },
       ],
       build: buildFim,
-      look3d: { env: ['#5A1A14', '#120608', '#FF6A2E'], envK: 0.42, refl: 0.32, reflArena: true, embers: true, holo: true, nevoa: { k: 0.4, cor: '#FF6A2E' }, fogo: [{ deg: 62, r: R + 60, h: 200 }, { deg: 118, r: R + 60, h: 200 }], beams: [{ deg: 60, r: R + 700, h: 1800, rad: 300, col: '#FF5A3A', k: 0.5, sweep: 0.35 }, { deg: 250, r: R + 700, h: 1800, rad: 300, col: '#FF8A3D', k: 0.45, sweep: -0.3 }, { deg: 180, r: R + 1500, h: 2600, rad: 520, col: '#FF3A20', k: 0.35 }] },
+      look3d: { env: ['#5A1A14', '#120608', '#FF6A2E'], envK: 0.42, refl: 0.32, reflArena: true, embers: true, holo: true, nevoa: { k: 0.4, cor: '#FF6A2E' }, fogo: [{ deg: 70, r: R + 260, h: 380 }, { deg: 96, r: R + 420, h: 520 }, { deg: 120, r: R + 300, h: 420 }], beams: [{ deg: 60, r: R + 700, h: 1800, rad: 300, col: '#FF5A3A', k: 0.5, sweep: 0.35 }, { deg: 250, r: R + 700, h: 1800, rad: 300, col: '#FF8A3D', k: 0.45, sweep: -0.3 }, { deg: 180, r: R + 1500, h: 2600, rad: 520, col: '#FF3A20', k: 0.35 }] },
     },
   };
   // novas arenas entram sempre no FIM: o online manda o índice da arena
