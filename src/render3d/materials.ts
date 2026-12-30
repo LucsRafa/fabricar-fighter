@@ -178,7 +178,7 @@ export function patch(mat: THREE.MeshStandardMaterial, rim: RimUniforms, opts: {
     }
     // malha presa aos ossos: dobra forte (coxa no pulo) mostra o lado de dentro; o contorno usa |n·v|
     // para o avesso não acender laranja (a view tem determinante −1, gl_FrontFacing não ajuda)
-    const rimFrag = opts.skinned ? RIM_FRAG.replace('max( dot( normal, Vd ), 0.0 )', 'abs( dot( normal, Vd ) )').replace('pow( 1.0 - nv, 2.2 )', 'pow( 1.0 - nv, 4.0 ) * smoothstep( 0.0, 0.35, abs( normal.x ) )') : RIM_FRAG;
+    const rimFrag = opts.skinned ? RIM_FRAG.replace('max( dot( normal, Vd ), 0.0 )', 'abs( dot( normal, Vd ) )') : RIM_FRAG;
     fs = fs.replace('#include <normal_fragment_begin>', NORMAL_BEGIN).replace('#include <opaque_fragment>', rimFrag + '\n#include <opaque_fragment>');
     if (real) {
       if (opts.instanced || opts.skinned) fs = fs.replace('#include <opaque_fragment>', PELE_FRAG.replace('FFPELE', opts.instanced ? 'step( vParams.x, -1e-4 )' : 'vPele') + '\n#include <opaque_fragment>');

@@ -17,6 +17,7 @@
 // ============================================================
 FF.Escultura = (function () {
   const BI = () => FF.Skins.BI;
+  const BONES_NOMES = () => FF.Skins.BONES;
   const cache = new Map();
   const D = Math.PI / 180;
 
@@ -452,6 +453,7 @@ FF.Escultura = (function () {
       let nome = pb.cor;
       let b1 = 'torso', b2 = 'torso', w = 0;
       const g = pb.g, k = g.slice(-1);
+      const ePe = g === 'peF' || g === 'peB'; // 'perna' também começa com 'pe'
       if (g === 'tronco') {
         // a roupa vai pela altura ao longo do tronco, como nas primitivas: calça abaixo do quadril,
         // barra da camisa logo acima (cinto e regata no Marcelão, com o peitoral de fora)
@@ -486,7 +488,7 @@ FF.Escultura = (function () {
       } else {
         const H = R['hp' + k], K = R['kn' + k], A = R['an' + k];
         const t1 = segT(p3, H, K), t2 = segT(p3, K, A);
-        const T = g.startsWith('pe') ? 2.2 : t1 < 1 ? t1 : 1 + Math.max(0, t2);
+        const T = ePe ? 2.2 : t1 < 1 ? t1 : 1 + Math.max(0, t2);
         if (T < 0.2) {
           b1 = 'torso';
           b2 = 'th' + k;
@@ -498,7 +500,7 @@ FF.Escultura = (function () {
         } else {
           b1 = 'sh' + k;
           b2 = 'ft' + k;
-          w = g.startsWith('pe') ? ss(A[1] + sw * 0.5, A[1] + sw * 0.1, y) : ss(1.82, 2.02, T); // tênis inteiro no pé; só o tornozelo mistura
+          w = ePe ? ss(A[1] + sw * 0.5, A[1] + sw * 0.1, y) : ss(1.82, 2.02, T); // tênis inteiro no pé; só o tornozelo mistura
         }
         if (nome === 'calca' && t2 > 0.88 && t2 < 1.2) nome = 'barraCalca';
       }
@@ -588,10 +590,32 @@ FF.Escultura = (function () {
         }
       if ((br && (pf || pb)) || (pf && pb)) misturados++;
     }
+    // e cada um dos 14 ossos manda em algum vértice (um nome de grupo errado deixava a coxa sem nenhum)
+    const dono = new Uint8Array(NB);
+    for (let v = 0; v < nv; v++) dono[bone[v] % 16] = 1;
+    const faltam = BONES_NOMES().filter((n) => !dono[B[n]]);
+    if (faltam.length) console.warn('corpo esculpido de ' + id + ': ossos sem vértice: ' + faltam.join(', '));
     if (misturados) console.warn('corpo esculpido de ' + id + ': ' + misturados + ' triângulos juntam braço e perna ou as duas pernas');
+    // perfil do tronco em repouso, por altura ao longo da coluna (k = 0 quadril → 1 pescoço): quanto a
+    // superfície vai para a frente (perpendicular à coluna) e para o lado. Os enfeites do peito e da
+    // cintura (04b) ficam colados nela em vez de usar as medidas do tronco de primitivas.
+    const NBIN = 12, frente = new Float32Array(NBIN), lado = new Float32Array(NBIN);
+    {
+      const ul = Math.hypot(up[0], up[1]) || 1, fx = up[1] / ul, fy = -up[0] / ul;
+      for (let v = 0; v < nv; v++) {
+        if (cadeia[v] > 1) continue;
+        const px = P32[v * 3], py = P32[v * 3 + 1], pz = P32[v * 3 + 2];
+        const kk = ((px - hip[0]) * up[0] + (py - hip[1]) * up[1]) / (ul * ul);
+        const bi = Math.round(kk * (NBIN - 1));
+        if (bi < 0 || bi >= NBIN) continue;
+        const fw = (px - hip[0] - up[0] * kk) * fx + (py - hip[1] - up[1] * kk) * fy;
+        if (Math.abs(pz) < 6 && fw > frente[bi]) frente[bi] = fw;
+        if (Math.abs(pz) > lado[bi]) lado[bi] = Math.abs(pz);
+      }
+    }
     const headTop = neck[1] + dm.neck + dm.head * 2;
     return {
-      J: R, pos: P32, nor, regiao, bone, idx: Uint32Array.from(idx), nv, misturados,
+      J: R, pos: P32, nor, regiao, bone, idx: Uint32Array.from(idx), nv, misturados, faltam, perfil: { frente, lado },
       headTop, torsoLen: Math.hypot(neck[0] - hip[0], neck[1] - hip[1]), esculpido: true,
       zJogo: { sh: zA, el: zA, wr: zA, hp: zL, kn: zL, an: zL },
     };

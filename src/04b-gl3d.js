@@ -778,9 +778,22 @@ void main(){
     const neckR = { andinho: 9, marcelao: 19, jailson: 8, cigarrao: 12, marcus: 12, tom: 10, rodolfo: 14, ed: 12, lucas: 11 }[f.id] || 10;
     capsule(neck3, [headC[0] + (neck3[0] - headC[0]) * 0.4, headC[1] + (neck3[1] - headC[1]) * 0.4, 0], neckR, c.skin, { shine: 16 });
     pular = false;
-    // o corpo esculpido é mais cheio que o tronco de primitivas: os enfeites colados nele vão mais para fora
-    const fr = corpo ? 1.3 : 1;
-    if (corpo && isM) ell(along(0.08, (dm.waist / 2) * 1.05 * fr), 8, 8, 6, c.accent, { shine: 60 }); // fivela do cinto
+    // corpo esculpido: os enfeites colados no tronco vão até a superfície dele (perfil medido na escultura),
+    // não às medidas do tronco de primitivas. sup(k, z): quanto a superfície vai para a frente na altura k,
+    // a z do meio; null sem o corpo esculpido.
+    const perf = corpo && corpo.perfil;
+    const lePerf = (arr, k) => {
+      const n = arr.length - 1, x = Math.max(0, Math.min(n, k * n)), i = Math.min(n - 1, Math.floor(x)), t = x - i;
+      return arr[i] + (arr[i + 1] - arr[i]) * t;
+    };
+    const sup = (k, z) => {
+      if (!perf) return null;
+      const fw = lePerf(perf.frente, k), sd = Math.max(1, lePerf(perf.lado, k));
+      const q = Math.min(0.95, Math.abs(z || 0) / sd);
+      return fw * Math.sqrt(1 - q * q);
+    };
+    const larg = (k) => (perf ? lePerf(perf.lado, k) : 0);
+    if (corpo && isM) ell(along(0.08, sup(0.08, 0) + 2), 8, 8, 6, c.accent, { shine: 60 }); // fivela do cinto
     // acessórios do tronco
     if (f.id === 'andinho') {
       // capuz e fone dourado no pescoço
@@ -820,9 +833,9 @@ void main(){
     if (c.outfit === 'noel') {
       // cinto preto com fivela dourada e barra branca no fim do casaco
       const wr = dm.waist / 2;
-      const fb = corpo ? 1.2 : 1;
-      ell(along(0.1), wr * 1.06 * fb, 10, wr * tDepth * 1.08 * fb, '#17171C', { shine: 30 });
-      const bk = along(0.1, wr * 1.04 * fb);
+      const bf = perf ? sup(0.1, 0) + 1.5 : wr * 1.06, bl = perf ? larg(0.1) + 1.5 : wr * tDepth * 1.08;
+      ell(along(0.1), bf, 10, bl, '#17171C', { shine: 30 });
+      const bk = along(0.1, perf ? bf : wr * 1.04);
       put(meshes.box, M.mul(M.T(bk[0], bk[1], 0), M.S(6, 24, 30)), '#E6B422', { shine: 90 });
       ell(along(0.0), wr * 1.1, 9, wr * tDepth * 1.12, '#F4F4F6', { shine: 4 });
     }
@@ -830,8 +843,9 @@ void main(){
       // bolinhas brancas no pijama
       for (const [k, zs] of [[0.28, -0.35], [0.5, 0.3], [0.72, -0.2], [0.4, 0.05], [0.62, -0.45], [0.2, 0.4]]) {
         const rk = dm.waist / 2 + (chestR - dm.waist / 2) * k;
-        const b = along(k, rk * 0.9 * fr);
-        ell([b[0], b[1], b[2] + rk * tDepth * zs], 4.5, 4.5, 4.5, '#FFFFFF', { shine: 10 });
+        const zb = perf ? larg(k) * zs * 0.9 : rk * tDepth * zs;
+        const b = along(k, perf ? sup(k, zb) - 1.5 : rk * 0.9);
+        ell([b[0], b[1], b[2] + zb], 4.5, 4.5, 4.5, '#FFFFFF', { shine: 10 });
       }
     }
     if (c.outfit === 'verdao') {
@@ -844,9 +858,11 @@ void main(){
       const bp = along(0.6, chestR * tDepth * 0.2);
       const cz = chestR * tDepth * 0.5;
       const ch = c.chain || '#D7DBE3';
-      capsule([neck3[0] - 4, neck3[1] - 6, cz * 0.7], [bp[0] + chestR * 0.82 * fr, bp[1] + 4, cz], 1.6, ch, { shine: 90 });
-      capsule([neck3[0] + 8 * fr, neck3[1] - 4, cz * 0.7], [bp[0] + chestR * 0.82 * fr, bp[1] + 4, cz], 1.6, ch, { shine: 90 });
-      put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.86 * fr, bp[1] - 6, cz + 1), M.S(3, 12, 8)), ch, { shine: 90 });
+      const fl = perf ? sup(0.6, cz) + 1.5 - chestR * tDepth * 0.2 : chestR * 0.82;
+      const fn = perf ? sup(0.95, cz * 0.7) * 0.7 : 8;
+      capsule([neck3[0] - 4, neck3[1] - 6, cz * 0.7], [bp[0] + fl, bp[1] + 4, cz], 1.6, ch, { shine: 90 });
+      capsule([neck3[0] + fn, neck3[1] - 4, cz * 0.7], [bp[0] + fl, bp[1] + 4, cz], 1.6, ch, { shine: 90 });
+      put(meshes.box, M.mul(M.T(bp[0] + fl + 1.5, bp[1] - 6, cz + 1), M.S(3, 12, 8)), ch, { shine: 90 });
     }
     if (f.id === 'tom' || f.id === 'ed') {
       // gola da camisa social + botões
@@ -859,8 +875,9 @@ void main(){
     }
     if (f.id === 'jailson') {
       const bp = along(0.58, chestR * tDepth * 0.2);
-      put(meshes.box, M.mul(M.T(bp[0] + chestR * 0.75 * fr, bp[1], chestR * tDepth * 0.5), M.S(6, 26, 24)), '#F3F6FF', { shine: 10 });
-      capsule([neck3[0] + 6 * fr, neck3[1] - 4, chestR * tDepth * 0.4], [bp[0] + chestR * 0.72 * fr, bp[1] + 12, chestR * tDepth * 0.5], 2, '#E8323C');
+      const zc = chestR * tDepth * 0.5, fj = perf ? sup(0.58, zc) + 3 - chestR * tDepth * 0.2 : chestR * 0.75;
+      put(meshes.box, M.mul(M.T(bp[0] + fj, bp[1], zc), M.S(6, 26, 24)), '#F3F6FF', { shine: 10 });
+      capsule([neck3[0] + (perf ? sup(0.95, chestR * tDepth * 0.4) * 0.6 : 6), neck3[1] - 4, chestR * tDepth * 0.4], [bp[0] + fj - 3, bp[1] + 12, zc], 2, '#E8323C');
     }
     // perna da frente
     pular = !!corpo;
