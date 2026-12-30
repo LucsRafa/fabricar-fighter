@@ -51,7 +51,7 @@ FF.Arena = (function () {
         { a0: 160, a1: 196, id: 'grill', name: 'CHURRASQUEIRA', text: 'VIROU ESPETINHO!', dmg: 16, color: '#FF7A3C', fx: 'steam' },
       ],
       build: buildPraia, // liberada desde o início
-      look3d: { env: ['#BFE6FF', '#E6C68A', '#FFE7A3'], envK: 0.3, refl: 0, dust: true, beams: [] },
+      look3d: { env: ['#BFE6FF', '#E6C68A', '#FFE7A3'], envK: 0.3, refl: 0, dust: true, beams: [], grama: { tufos: 70, r0: R + 40, r1: R + 520, cor: '#7F9A3E', fora: [330, 390] } },
     },
     chuva: {
       name: 'Telhado na Tempestade',
@@ -64,7 +64,7 @@ FF.Arena = (function () {
       ],
       build: buildChuva,
       // só o Three.js lê: reflexo do chão molhado, chuva, poças e relâmpagos (no motor clássico a arena é a mesma, sem isso)
-      look3d: { env: ['#2A3A5C', '#0C0F18', '#7FB8FF'], envK: 0.42, refl: 0.6, reflArena: true, puddles: true, rain: true, lightning: true, beams: [{ deg: 130, r: R + 420, h: 1100, rad: 260, col: '#9FC8FF', k: 0.45 }, { deg: 300, r: R + 520, h: 1100, rad: 240, col: '#FFC98A', k: 0.4 }] },
+      look3d: { env: ['#2A3A5C', '#0C0F18', '#7FB8FF'], envK: 0.42, refl: 0.6, reflArena: true, puddles: true, rain: true, lightning: true, nevoa: { k: 0.3, cor: '#8FA6C8' }, beams: [{ deg: 130, r: R + 420, h: 1100, rad: 260, col: '#9FC8FF', k: 0.45 }, { deg: 300, r: R + 520, h: 1100, rad: 240, col: '#FFC98A', k: 0.4 }] },
     },
     fim: {
       name: 'Fim do Mundo das IA',
@@ -76,7 +76,7 @@ FF.Arena = (function () {
         { a0: 330, a1: 366, id: 'fenda', name: 'FENDA DE DADOS', text: 'CAIU NA FENDA DE DADOS!', dmg: 18, color: '#FF9A3D', fx: 'steam' },
       ],
       build: buildFim,
-      look3d: { env: ['#5A1A14', '#120608', '#FF6A2E'], envK: 0.42, refl: 0.32, reflArena: true, embers: true, holo: true, beams: [{ deg: 60, r: R + 700, h: 1800, rad: 300, col: '#FF5A3A', k: 0.5, sweep: 0.35 }, { deg: 250, r: R + 700, h: 1800, rad: 300, col: '#FF8A3D', k: 0.45, sweep: -0.3 }, { deg: 180, r: R + 1500, h: 2600, rad: 520, col: '#FF3A20', k: 0.35 }] },
+      look3d: { env: ['#5A1A14', '#120608', '#FF6A2E'], envK: 0.42, refl: 0.32, reflArena: true, embers: true, holo: true, nevoa: { k: 0.4, cor: '#FF6A2E' }, fogo: [{ deg: 62, r: R + 60, h: 200 }, { deg: 118, r: R + 60, h: 200 }], beams: [{ deg: 60, r: R + 700, h: 1800, rad: 300, col: '#FF5A3A', k: 0.5, sweep: 0.35 }, { deg: 250, r: R + 700, h: 1800, rad: 300, col: '#FF8A3D', k: 0.45, sweep: -0.3 }, { deg: 180, r: R + 1500, h: 2600, rad: 520, col: '#FF3A20', k: 0.35 }] },
     },
   };
   // novas arenas entram sempre no FIM: o online manda o índice da arena
